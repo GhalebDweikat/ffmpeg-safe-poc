@@ -1,0 +1,10 @@
+codec: vble; processes: 15, 1200s each
+no mismatches, no panics, no sanitizer reports
+clean runs: 15
+cases            36271296
+packets          163209386
+decoded          114467631
+rejected         48741755
+refused_configs  0
+mismatches       0
+panics           0

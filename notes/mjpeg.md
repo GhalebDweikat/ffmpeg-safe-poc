@@ -1,0 +1,304 @@
+# mjpeg (Motion JPEG / JPEG), milestones 1 and 2
+
+A partial port of `libavcodec/mjpegdec.c` (3105 lines) and `mjpegdec_common.c`: `mjpeg_rs` decodes Huffman-coded sequential and progressive 8-bit pictures in Rust and hands every other packet to FFmpeg's own C decoder, which runs on the same state. This is the first port in the project that replaces part of a decoder. Milestone 1 was sequential pictures (SOF0, SOF1); milestone 2 added progressive pictures (SOF2) and the `skip_frame` path that libavformat uses to probe streams.
+
+## Summary
+
+- **The line.** Rust decodes a packet only if every marker in it, in the decoder state it arrives in, is something the port reproduces exactly; otherwise the whole packet goes to the C decoder untouched. Rust takes: SOF0, SOF1 and SOF2 at 8 bits, one frame header per packet, 1 or 3 components in the layouts that FFmpeg maps to GRAY8, YUV(J)444P, 422P, 420P, 411P, 440P (JPEG or MPEG range as the C decoder decides) or GBRP (4:4:4 with ids "RGB" or Adobe transform 0) without stretching the picture afterwards; every kind of scan those pictures can have (interleaved, per component, spectral selection, successive approximation), restart markers, all table segments, damaged data, packets without a picture; JFIF, Adobe, AVI1, ICC and EXIF segments; and `skip_frame` = all. Delegated: lossless, JPEG-LS, other bit depths, 2 or 4 components, CMYK, layouts FFmpeg upscales, interlaced fields, AVID and other vendor comments and tags, `lowres`, other IDCTs, and a progressive picture that a packet would leave unfinished. Exact list under "The line".
+- **Shares.** Real samples of FFmpeg's suite that reach this codec id: 24 files; 15 are decoded entirely in Rust, probe included (20242.jpg, Landscape_5.jpg, the baseline and the progressive george-insect pictures, the two EXIF samples, all 8 cover-art files, the SMJPEG clip), 9 in C (12bpp, the XYB picture, five odd-subsampling pictures, the two-field AVI, the Avid Meridian clip). FATE: of 85 tests, 35 have their frames decoded in Rust (1308 frames, no packet of those tests goes to C), 14 decode in C, 10 only copy packets (the decoder is opened by libavformat's probe, which Rust now handles), and 26 never reach `mjpeg_rs` (decoders that call mjpegdec.c themselves). After milestone 1 it was 14 samples and 34 tests, and every file's first packet also went through C once for the probe (`results/mjpeg-fate-shares.txt`, `results/mjpeg-sample-shares.txt`).
+- **Delegation design.** No nested decoder. The private context of `mjpeg_rs` begins with a real `MJpegDecodeContext` set up by `ff_mjpeg_decode_init`; a delegated packet is `ff_mjpeg_decode_frame` on that context. Rust keeps no stream state: the shim copies the fields Rust needs out of the C context before a packet and writes back what Rust returns. It is exact because the C decoder, when it runs, runs on its own context with its own picture and frame pool, and because the fields Rust returns are checked against the C decoder by fuzzing sequences in which the two alternate. Milestone 2 changed the shared state in one field (below) and added one rule: a progressive picture never stays open across packets on the Rust side.
+- **FFmpeg tests:** 85 of 85 with `mjpeg_rs` as the default decoder, after each milestone (`results/mjpeg-fate.txt` is the run on the final code). They passed on the first build of milestone 1 and on the first build with progressive.
+- **Differential fuzz, packets and mismatches** (`results/mjpeg-fuzz*.txt` hold the milestone 2 runs; the milestone 1 runs were verified again independently by the coordinator):
+
+  | run | code | packets | result |
+  |---|---|---|---|
+  | milestone 1: `fuzz.sh mjpeg 900 6` | sequential final | 85,026,777 | 0 mismatches |
+  | milestone 1: `overflow.sh mjpeg 120 6` | sequential final | 11,049,053 | 0 mismatches, 0 panics |
+  | milestone 1: `asan.sh mjpeg 120 4` | sequential final | 2,848,686 | 0 mismatches, no sanitizer report |
+  | milestone 2: `overflow.sh mjpeg 120 6` (overflow checks, debug assertions) | final | 9,803,095 | 0 mismatches, 0 panics |
+  | milestone 2: `fuzz.sh mjpeg 900 6` | final | 74,823,190 | 0 mismatches, 0 panics |
+  | milestone 2: `asan.sh mjpeg 120 4` (ASan + UBSan on all C) | final | 2,671,387 | 0 mismatches, no sanitizer report |
+
+  An earlier long run in milestone 1 (63.8 million packets) stopped twice at a mismatch; both were input class B of "Findings", not the port. Of the generated packets now 59% are handled in Rust (31% give a frame, 28% are errors, tables only or probes) and 41% are delegated; of the mutated real packets 60% (seed-mix) and 25% (seed-real). Unit tests: 15, also run in a debug build.
+- **Benchmark, Rust/C decode time** (`results/mjpeg-bench-*.txt`; final: 31 passes, machine otherwise idle):
+
+  | | sequential clips (9) | real .jpg (4) | sequential paths (5) | progressive paths (4) | delegated (2) |
+  |---|---|---|---|---|---|
+  | straight port, sequential (v1, busy machine) | 1.13 to 1.30 | 1.03 to 1.14 | 0.96 to 1.39 | | 0.92, 1.01 |
+  | straight port, progressive (v4, 15 passes) | | | | 0.97 to 1.00 | |
+  | final | 0.58 to 0.98 | 0.94 to 0.96 | 0.52 to 0.98 | 0.97 to 1.01 | 1.00, 1.01 |
+
+  No row is above parity. The highest is `prog-gray` at 1.007.
+- **Versions:** sequential 3 (straight port; DC-only shortcut; AVX2 IDCT). Progressive 1 kept (straight port, which uses the same IDCTs) and 1 rejected (flat-block shortcut in the final transform pass: slower where there are no flat blocks).
+- **Bugs in the port found by a check:** one, in milestone 2: a subtraction that wraps in C (`coefs_finished` for a band ending at coefficient 63) panicked in the debug build; the unit test `progressive_matches_sequential` caught it before any fuzzing. No fuzz run, FFmpeg test or sanitizer run of either milestone found a fault in the port. Mistakes outside the decoder are under "What went wrong".
+- **Found in the C decoder:** two classes of input on which its output is not a function of its input; the fuzzer first reported both as mismatches. See "Findings"; details are in private notes, and the generator keeps away from both. Nothing new in milestone 2.
+- **C behaviour copied:** see "C behaviour that had to be copied".
+- **Not covered, not verified:** see the last sections. The main ones: EXIF parsing stays in C; allocation-failure paths and caller-supplied buffers are not fuzzed; the fuzzer does not compare the sample aspect ratio; there is one real progressive sample (64x43), so large progressive pictures are the harness's own encodings of real photographs.
+- **Changes needed in shared files:** none. Three suggestions under "Shared files".
+- **Left for a milestone 3:** at the end.
+
+## Files
+
+| File | Lines |
+|---|---|
+| `rust/mjpeg-core/src/lib.rs` (state, marker loop, classification) | 1197 |
+| `rust/mjpeg-core/src/scan.rs` (unescaping, bit reader, blocks, sequential scan) | 334 |
+| `rust/mjpeg-core/src/prog.rs` (progressive: coefficient store, block functions, scans, final transform) | 425 |
+| `rust/mjpeg-core/src/huff.rs` | 159 |
+| `rust/mjpeg-core/src/idct.rs` (portable, SSE2, AVX2) | 417 |
+| `rust/mjpeg-core/src/tests.rs` | 673 |
+| `rust/ffsafe-ffi/src/mjpeg.rs` | 293 |
+| `shim/mjpeg_rs.c` | 730 |
+| `harness/codec_mjpeg.c` | 1589 |
+| `scripts/codecs/mjpeg.sh` | 100 |
+
+Also in `results/`: `mjpeg-replay.c` (re-runs one fuzz case and shows where frames differ), `mjpeg-fate-shares.sh`, `mjpeg-photo-check.c` (checks the harness's progressive photo streams against their source).
+
+## The line
+
+Decided per packet by `Decoder::begin`: `supported()` looks at options and state, then the marker loop runs once on a copy of the state without decoding (`Mode::Classify`) and returns "delegate" at the first thing listed below. Nothing has been changed when it does.
+
+**Decoded in Rust**
+
+- Frame header SOF0, SOF1 or SOF2, precision 8, exactly one per packet, dimensions that pass `av_image_check_size` (and for SOF0/1 the packet-size test), 1 to 4 components each with sampling factors 1 to 15 and a quantisation table index below 4, and a layout for which `ff_mjpeg_decode_sof` chooses one of: GRAY8 (one component, any factors of the nine it lists); YUV444P; YUV422P; YUV420P; YUV411P; YUV440P; GBRP (factors all equal, ids `R`,`G`,`B` or Adobe transform 0). The "J" formats and `color_range` follow the sticky `CS=ITU601` flag exactly as in C. Equal factors above 1 are reduced as C reduces them. `pix_fmt()` in `lib.rs` is a port of the id arithmetic and of the test that decides whether C will stretch planes afterwards; any layout with a stretch is delegated.
+- Sequential scans: any number of components per scan that the frame has, interleaved or one per scan, in any order, repeated components, tables changed between scans.
+- Progressive scans: scans of first coefficients (first pass and refinement, any components), scans of a band of one component (first pass with end-of-band runs, refinement), in any order, repeated, missing, overlapping, with any `Ah`/`Al`; the transform of all blocks when the picture ends.
+- For both: restart interval with or without restart markers; missing EOI; data that ends early or is damaged (the picture decoded so far is output, or the packet fails with `AV_EF_EXPLODE`); scan headers the C decoder rejects, with the state C leaves.
+- DQT (8 and 16 bit, zero entries), DHT, DRI, SOI, EOI, RSTn, and markers the C decoder ignores or only logs, including the error returns of malformed DQT, DHT, DRI and COM segments.
+- APPn: JFIF (aspect ratio; the thumbnail quirk below), Adobe (transform), AVI1, ICC profile (parts located, checked and assembled in Rust; the shim attaches the side data), EXIF (Rust locates each payload; the shim calls FFmpeg's `av_exif_parse_buffer` and `ff_decode_exif_attach_ifd`), anything else skipped as C skips it.
+- COM: `CS=ITU601` sets the flag; other text is ignored.
+- Packets with no picture: tables only, garbage, empty: the state is updated and the packet returns `AVERROR_INVALIDDATA`, as in C.
+- `skip_frame` = all (libavformat's probe): only APPn, COM, DQT and the frame header are processed, nothing is allocated, the packet returns without a picture and without an error.
+
+**Delegated to C, packet by packet**
+
+- SOF3 (lossless), SOF55 and LSE (JPEG-LS).
+- A frame header with precision other than 8; with 2 or 4 components (CMYK, YCCK, alpha); with a layout C stretches after decoding or does not know; or that C would reject for any reason (so every frame-header error path is C's).
+- A second frame header in the packet.
+- A first picture lower than three quarters of the container's height: C takes it for one field of an interlaced picture.
+- A progressive picture that the packet would leave open: a frame header with no scan after it, or a malformed COM, DQT or DRI segment after the frame header (C returns at once and keeps the picture for the next packet).
+- A DHT whose code lengths the C table builder rejects.
+- COM beginning `AVID`, `Metasoft MJPEG Codec`, `Intel(R) JPEG Library, version 1` (when the stream has a codec tag), or equal to `MULTISCOPE II`.
+- APP segments `LJIF`, `colr`, `xfrm`, and `_JPS` in APP3 (stereo).
+- More than 8 EXIF segments; a packet above INT_MAX/8 bytes.
+
+**Delegated for as long as the condition holds**
+
+- Options: `lowres` other than 0; an IDCT other than FFmpeg's 8-bit "simple" IDCT in its C or x86-64 assembly form (`-idct int`, `faan`, `xvid`, ...; the shim looks at which function `ff_idctdsp_init` chose); a hardware decoder.
+- Codec tags `AVRn`, `AVDJ`, `MTSJ`.
+- Decoder state: `interlaced`, `got_picture` (a picture begun in an earlier packet), `flipped`, `pegasus_rct`.
+
+`extern_huff` is not delegated: `ff_mjpeg_decode_init` reads the tables and they reach Rust through the shared state.
+
+## Delegation
+
+**One context.** `MjpegRsContext` starts with an `MJpegDecodeContext`, so `ff_mjpeg_decode_init`, `ff_mjpeg_decode_frame`, `ff_mjpeg_decode_end` and `ff_mjpeg_build_vlc` work on it as they do for the C decoder. For every packet:
+
+1. `state_from_c` copies the fields Rust reads or changes into `MjState`: quantisation matrices, raw Huffman tables and whether each exists, restart interval, picture size and layout, component ids, the fields of the last scan header, `got_picture`, `first_picture`, `interlaced`, `cs_itu601`, `rgb`/`lossless`/`ls`/`progressive`, the scan counters, `coefs_finished`, and from the codec context aspect ratio and profile. `MjState` in the shim and `State` in Rust are one `repr(C)` structure (3056 bytes; size and an offset asserted on both sides, and compared at init).
+2. `mjpeg_rs_begin` answers "delegate" (nothing was changed; the shim calls `ff_mjpeg_decode_frame`), or an error with the state after the packet, or "need a frame" with the state just before the frame header.
+3. For "need a frame" the shim does what `ff_mjpeg_decode_sof` does, in the same order, from the values Rust parsed (`apply_sof`): profile, `bits_per_raw_sample` and IDCT set-up, the size-change block with `ff_set_dimensions`, pixel format and colour range, the `ff_get_format` step; with `skip_frame` = all it stops there as C does and the packet is over; otherwise `av_frame_unref` and `ff_get_buffer` on `s->picture_ptr` and the line sizes. Then `mjpeg_rs_finish` decodes the rest of the packet onto the visible samples and returns the state after it, which `state_to_c` writes back. The shim then does C's end of picture for the supported formats: `av_frame_ref`, the GBRP plane swap, ICC side data, EXIF.
+
+**Why not a nested `AVCodecContext`.** Where a damaged picture has undecoded parts, they show what the recycled buffer of the frame pool held, usually the previous picture. To match that, the port must take its buffers from the same pool, in the same order of `ff_get_buffer` and unref calls, and write into the same `s->picture` as the single C decoder. A nested decoder has its own pool and picture. With one context this holds by construction, and what is left to argue is a list of fields.
+
+**Why it is exact.**
+- A delegated packet: the C code runs on the C context. The only thing that could differ from a pure C decoder is that context's content, that is, what Rust-handled packets left in it.
+- A Rust-handled packet: the marker loop (`Decoder::walk`) is a port of the loop of `ff_mjpeg_decode_frame_from_buf` and its segment functions that writes each field where the C code writes it, so partial updates before an error are the same. The fields a supported packet can change are those in `MjState` plus what `apply_sof` sets. Fields a supported packet cannot change (JPEG-LS parameters, `rct`, `xfrm`, ...) are never touched. Per-packet resets of `ff_mjpeg_decode_frame_from_buf` are done by the shim.
+- The C decoder's Huffman lookup tables are not written back at once. A table defined in a Rust-handled packet is stored in raw form (`raw_huffman_lengths/values`, which C keeps too) and marked stale; `sync_vlcs` rebuilds stale tables with `ff_mjpeg_build_vlc`, including the third table C builds for progressive AC, just before the C decoder next runs. This is why a DHT that C's builder rejects is delegated.
+- The classification pass cannot know whether a scan will fail. It does not need to: with `AV_EF_EXPLODE` a failing scan ends the packet early, and everything classification looked at after it is simply not reached. After a scan the real pass resumes the marker search where unescaping stopped (as C does) and classification resumes at the end of the scan header; between the two positions there is only entropy-coded data, stuffing, fill bytes and restart markers, which the search passes over, so both find the same next marker.
+- The judge is the fuzzer: its sequences alternate Rust-handled and delegated packets, with and without tables, sequential and progressive, and four of the fourteen broken variants below are faults in exactly this state-keeping; each is caught within seconds.
+
+**What milestone 2 changed in the shared state.**
+- One new field, `huff_valid2[4]`: whether the C decoder has, at each index, the table it reads progressive AC scans with. Its content is always the raw class 1 table (C writes the raw table only after both lookup tables were built), but after a failed table definition it can exist when the class 1 table does not, so its existence is passed separately. It took the four bytes of padding at the end of the structure; the size is unchanged.
+- `progressive` is now set by Rust for SOF2, `coefs_finished` is cleared at a progressive frame header and updated by progressive scans, `Sof` gained `progressive`, and `apply_sof` gained the `skip_frame` exit.
+- **The coefficients are not shared.** The milestone 1 outline said the shim would allocate C's coefficient arrays (`blocks`, `last_nnz`) and Rust would write into them. Instead Rust keeps the coefficients of the pictures it decodes (`prog::Store`), and C's arrays are left alone. This is exact because (a) C allocates and clears its arrays at every progressive frame header before it reads them, and reads them only within a progressive picture; and (b) Rust never leaves a progressive picture open at the end of a packet: classification delegates every packet in which the picture would stay open (the two cases under "The line"), so there is no later packet in which C could go on with coefficients that Rust decoded. One of the broken variants removes rule (b): the C decoder then crashes on the first such sequence, which is how the fuzzer reports it. Sharing the arrays would have needed C's coefficient order (it depends on which IDCT FFmpeg picked) and its in-place changes by the IDCT, for no observable gain.
+
+**Rust keeps no stream state.** The decoder object holds its own Huffman lookup tables (rebuilt when the raw table they were built from changes), a scratch buffer, the coefficient store of the progressive picture being decoded, and what it found in the current packet (ICC parts, EXIF positions, the state at the frame header between the two calls).
+
+## Versions
+
+Sequential (milestone 1):
+
+1. **Straight port** (`results/mjpeg-lib-v1-straight-port/`, `results/mjpeg-bench-v1.txt`). Unescape each restart interval into a buffer as C does; one 8-byte load per symbol; Huffman tables with C's two-level structure; the IDCT of `aic-core` (portable and SSE2, both of FFmpeg's forms) with an unsigned store. Clips 1.13 to 1.30, paths 0.96 to 1.39 (11 passes, busy machine).
+2. **DC-only shortcut** (`results/mjpeg-lib-v2-dc-shortcut/`, `results/mjpeg-bench-v2.txt`). A block with nothing but its first coefficient is filled with one value computed without the transform (`idct::dc_only`, exact for both IDCT forms, checked against the IDCT for all 65536 inputs); a fully visible block is stored with one range check. Testsrc2 clips 0.69 to 0.78; photographic clips stayed at 1.06 to 1.11.
+3. **AVX2 IDCT** (`results/mjpeg-lib-v3-avx2-idct/`, `results/mjpeg-bench-v3.txt`). The eight 1-D transforms of a pass in one 256-bit register, chosen at run time with `is_x86_feature_detected!("avx2")`; SSE2 and portable code remain. All rows at or below parity.
+
+Progressive (milestone 2):
+
+4. **Straight port** (`results/mjpeg-lib-v4-progressive-straight/`, `results/mjpeg-bench-v4-progressive-straight.txt`): the final code. The block functions follow the C ones statement by statement, with the same bit reader as the sequential code (one 8-byte load per symbol or correction bit); the final pass uses the IDCTs of version 3. Progressive paths 0.97 to 1.00 at 15 passes.
+5. **Flat-block shortcut in the final pass: rejected** (`results/mjpeg-lib-v5-progressive-flat-rejected/`, `results/mjpeg-bench-v5-progressive-flat.txt`). Testing every block for "only the first coefficient" before the transform gained 0.4 to 1.4% on the photographic streams (within noise) and cost 3 to 5% on streams where no block is flat (1.03 and 1.05). The test reads all 64 coefficients; the sequential decoder gets the same information for free while decoding. Not kept.
+
+Final table (31 passes, idle machine):
+
+| input | C us/frame | Rust us/frame | Rust/C |
+|---|---|---|---|
+| path:gray | 1245.90 | 1214.54 | 0.975 |
+| path:411 | 1923.67 | 1878.61 | 0.977 |
+| path:440 | 2557.11 | 2502.82 | 0.979 |
+| path:420-dc-only | 682.33 | 355.46 | 0.521 |
+| path:444-dense | 16860.57 | 14943.43 | 0.886 |
+| path:prog-gray | 2499.30 | 2517.98 | 1.007 |
+| path:prog-420 | 3463.41 | 3438.45 | 0.993 |
+| path:prog-photo-420 | 2161.88 | 2086.18 | 0.965 |
+| path:prog-photo-444 | 3992.39 | 3907.43 | 0.979 |
+| 420-mandelbrot-720p-q2 (optimal Huffman) | 1324.64 | 1295.64 | 0.978 |
+| 420-mpeg-range-720p-q4 (photo, `CS=ITU601`) | 1223.68 | 1140.80 | 0.932 |
+| 420-photo-1408x1152-q4 | 1989.35 | 1880.62 | 0.945 |
+| 420-testsrc2-1080p-q12 | 1658.35 | 956.69 | 0.577 |
+| 420-testsrc2-720p-q3 | 1014.77 | 718.03 | 0.708 |
+| 422-mandelbrot-720p-q6 | 1391.54 | 1057.26 | 0.760 |
+| 422-testsrc2-720p-q3 | 1295.55 | 898.47 | 0.694 |
+| 444-photo-1408x1152-q2 (optimal Huffman) | 4101.49 | 3887.65 | 0.948 |
+| 444-testsrc2-720p-q3 | 1861.78 | 1278.85 | 0.687 |
+| real-jfif-photo (807x538) | 1246.96 | 1167.42 | 0.936 |
+| real-exif-landscape (200x300) | 158.85 | 152.07 | 0.957 |
+| real-rgb-baseline (64x43, GBRP) | 24.17 | 22.92 | 0.948 |
+| real-rgb-progressive (64x43, GBRP, progressive) | 50.40 | 48.32 | 0.959 |
+| delegated-12bpp (999x749) | 2916.26 | 2941.53 | 1.009 |
+| delegated-two-fields (468x312) | 1394.99 | 1400.76 | 1.004 |
+
+All paths are 1280x720. FFmpeg's MJPEG encoder writes sequential 4:2:0, 4:2:2 and 4:4:4 only, so grey, 4:1:1, 4:4:0 and everything progressive are measured on streams the harness writes.
+
+**Progressive material.** FFmpeg's test suite has one progressive JPEG, 64x43 pixels (the `real-rgb-progressive` row; one frame, the noisiest kind of row). That is all the real progressive material there is. The four `prog-*` paths are written by the harness: `prog-gray` and `prog-420` code random small coefficients (about five per block); `prog-photo-420` and `prog-photo-444` take the frames of the two photographic clips (decoded with FFmpeg's C decoder, cut to 1280x720), transform and quantise them, and code them the way encoders of progressive JPEG do: Huffman tables made for the picture, eleven scans for a colour picture (first coefficients at half precision; luma bands 1-5 and 6-63 at quarter precision, chroma 1-63 at half; then one scan per remaining bit), end-of-band runs. `results/mjpeg-photo-check.c` decodes such a packet and the clip's own frame with the C decoder and compares them: 57.4 dB and 55.1 dB luma PSNR (`results/mjpeg-photo-check.txt`), so the streams are the photographs. They are not the output of a production encoder: no restart markers, no optimisation of the scan sequence.
+
+The progressive rows are at parity rather than ahead because nothing in them is a shortcut: the C decoder also transforms every block once, and the entropy decoder is a straight port. A bit window refilled every few symbols, and correction bits taken several at a time, are the obvious next steps for both kinds of picture if more speed is wanted.
+
+The delegated rows measure the cost of the port deciding not to decode: one pass over the packet's markers and the state copy. It is within the noise.
+
+### Safe SIMD
+
+The core crate keeps `#![forbid(unsafe_code)]`. `Decoder::finish_sse2` and `finish_avx2` are safe functions marked `#[target_feature]`; the closures inside them call the IDCT, and the generic decode loop is inlined into each. The two `unsafe` calls are in the FFI module, the AVX2 one behind the CPU check. A test there compares SSE2 and AVX2 with the portable IDCT on 300,000 blocks for both IDCT forms, and the hook `mjpeg_rs_set_simd` lets the fuzzer run the portable code in a quarter of its cases and SSE2 in an eighth.
+
+## C behaviour that had to be copied
+
+Sequential and general:
+
+- **Which IDCT.** FFmpeg gives the decoder `ff_simple_idct8_put_avx` or `_sse2` (x86-64 assembly) by default and `ff_simple_idct_put_int16_8bit` (C) with CPU flags off, without assembly, or with some `-idct` values. They differ when intermediate values overflow 16 bits. JPEG coefficients are products cut to 16 bits, so damaged or hostile data reaches those cases. The shim compares the function pointer FFmpeg chose and Rust reproduces that form. The IDCT is re-chosen at a frame header when `bits_per_raw_sample` changes, as in C.
+- **Dequantisation.** DC: `value * quant[0] + last_dc` in unsigned arithmetic, the running value unclipped, clipped to 16 bits only in the block. AC: the product keeps its low 16 bits.
+- **Bits that are no code.** Huffman tables may be incomplete. C's two-level table yields symbol -1 using 0 bits (9 bits if the miss is in a second-level table). For DC that is an error; for AC the -1 is taken as run 0x0FFFFFFF and size 15, which fails the range test. Reproduced by building the same two levels.
+- **A zero-size AC code past the end of the block** is not an error in C: the range test is only made for codes that carry a value.
+- **Reading past the data.** The reader returns zero bits after the end (FFmpeg's padding) and its position stops 8 bits after it. "Overread" is tested once per MCU, after restart handling: the last MCU of a restart interval, and of the scan, may read past the end unnoticed.
+- **Unescaping per restart interval.** Data runs to the next 0xFF followed by a non-zero byte. A restart marker is consumed without looking at its number; any other byte ends the data, including bytes below 0xC0 that are not markers at all; 0xFF fill bytes are skipped; two 0xFF at the very end count as a marker. When data runs out, later restart intervals decode from an empty buffer, that is, zero bits.
+- **A restart interval survives from packet to packet** when a packet has no SOI, like tables.
+- **Unchecked reads at the end of a packet** (segment length, DRI) read FFmpeg's zero padding; Rust reads zero beyond the packet.
+- **JFIF thumbnail.** When a thumbnail size is given, C takes the thumbnail's bytes off the segment length without skipping them, so the search for the next marker continues inside the thumbnail.
+- **APPn shorter than 4 bytes** is skipped, except with `AV_EF_EXPLODE`, where only its length field is consumed.
+- **Comments are C strings:** compared up to the first zero byte, one trailing newline dropped.
+- **A repeated component id:** the scan header's lookup takes the first match, so every scan of that id goes to the first such component.
+- **Blocks are written wherever their top-left sample is visible**, whole. What sticks out right or below goes into the frame's padding in C and is dropped in Rust.
+- **A picture is output whatever its scans did** (unless `AV_EF_EXPLODE`), and without EOI as long as one scan header was seen. Undecoded parts show the previous content of the pool buffer.
+- **A sequential picture left open** by a packet that ends after its frame header is continued by the next packet, which Rust leaves to C (the picture itself is shared).
+- **Error codes.** Almost everything is `AVERROR_INVALIDDATA`; a scan header with 0 or more than 4 components is `AVERROR_PATCHWELCOME`.
+
+Progressive:
+
+- **What kind of scan it is depends on `Ss` alone.** `Ss` = 0: a scan of first coefficients, whatever `Se` says (the rest of the band is not read). `Ss` > 0: a band of the scan's *first* component, even if the header lists several; the block grid is then the interleaved one, so only part of the component is visited.
+- **The table test at a progressive scan header** uses the AC table index of the scan's first component for every component of the scan.
+- **`Se` < `Ss` or `Se` > 63 fails the scan; nothing else about `Ss`, `Se`, `Ah`, `Al` is checked.** `Ah` only decides first pass or refinement; scans may repeat, overlap or come in any order.
+- **A first scan of first coefficients clears the whole block**, so one that comes after band scans wipes them. Its value is not clipped: it wraps in 16 bits (sequential pictures clip).
+- **Refinement of the first coefficient** adds `bit * quant << Al`, wrapping in 16 bits, to whatever is there.
+- **How far a block's coefficients reach (`last_nnz`)** is tracked by scan position, not by content: it moves to where a first-pass band scan stopped in that block, including an end-of-band code at an empty block, but not for a block inside an end-of-band run, and not when the scan fails in that block. Refinement only gives correction bits to coefficients up to that position; non-zero coefficients beyond it (possible after a failed scan) get none.
+- **Refinement codes:** any non-zero size is taken as "new coefficient, plus or minus one"; a correction bit uses the quantiser of the position the loop is at; a run that leaves the band is an error only when it is reached.
+- **End-of-band runs** carry over from block to block, are reset at a restart, and the "data ended" test of a band scan comes after each block, not before.
+- **The picture is transformed when it ends only if a scan header was seen** since the frame header; then every block of every component is transformed, coded or not (a block never coded is all zero and gives sample value 0, not mid-grey: the level shift comes from the first coefficient's predictor). A picture that ends without any scan is output as the buffer was.
+- **`coefs_finished`** (a bit mask per component, only used for a warning) is kept as C keeps it, including the wrap for a band ending at 63.
+- **`skip_frame` = all.** C processes APPn, COM and DQT, and of the rest only frame headers: DHT, DRI, SOI and scans are not parsed, and not skipped either (the marker search goes on inside them). The packet ends at the first frame header after everything up to the pixel format negotiation; it returns success without a frame.
+
+## Findings in the C decoder
+
+Details and reproduction are not in this file.
+
+- Input class A: on a class of input the C decoder's output is not a function of its input. The generator keeps it out of the fuzz (`FFSAFE_MJPEG_AVOID_A` in the environment lets it through).
+- Input class B: a second such class, which spans packets; it is removed from every generated and every mutated packet (`FFSAFE_MJPEG_AVOID_B` lets it through).
+- One minor observation with no effect on output.
+
+Both classes are input the port delegates: on them the comparison is the C decoder against the C decoder on the port's context. They were recognised by running two instances of the C decoder against each other with `results/mjpeg-replay.c`. Milestone 2 found nothing new: the sanitizer run, which covers the C decoder's progressive code on the delegated packets too, reported nothing.
+
+## Do the checks have teeth?
+
+`results/mjpeg-mutants.txt`: fourteen broken variants.
+
+| variant | unit tests | FFmpeg's tests | fuzz, 10 s |
+|---|---|---|---|
+| data end noticed one macroblock early | missed | missed | case 1 |
+| DC predictor reset to a wrong value | caught | caught | case 1 |
+| zero run past the block end refused | missed | missed | case 35 |
+| DC-only shortcut ignores the IDCT form | caught | missed | case 5684 |
+| 0xFF 0x01 taken for a stuffed byte | caught | missed | case 3602 |
+| AVX2 IDCT: one constant wrong | missed | caught | case 1 |
+| new Huffman tables not passed on to C | caught | missed | case 1 |
+| first-picture flag left set for C | caught | missed | case 61 |
+| picture begun earlier not left to C | caught | missed | case 713 |
+| progressive: correction bit with the wrong sign | missed | caught | case 1 |
+| progressive: end-of-band run one too long | missed | caught | case 1 |
+| progressive: refinement looks past the block's recorded end | missed | missed | case 16 |
+| progressive: first coefficient clipped | missed | missed | case 7 |
+| progressive picture left open not given to C | caught | missed | caught (the fuzzer process died: the C decoder crashed) |
+
+The fuzzer catches 14 of 14, the unit tests 7, FFmpeg's tests 4 (the one real progressive sample catches two of the progressive variants). For the last variant the table's fuzz column is empty after "caught:": the fuzzer printed neither a result nor a mismatch because the C decoder, handed an open progressive picture whose arrays it never allocated, crashed. Variants 7 to 9 and 14 are faults in the delegation and state-keeping; FFmpeg's tests cannot see them because no test alternates the two decoders within a stream.
+
+## The fuzzer's generator
+
+`harness/codec_mjpeg.c` is a small JPEG encoder (it does not transform a picture, except for the benchmark's photo streams). It keeps its own picture of the decoder's Huffman tables and restart interval across the packets of a case, so a packet without tables is still coded with the tables the decoder holds. A case mixes: supported and unsupported frame headers (SOF0/1/2/3/55 and others; about 29% SOF2), 21 layouts of which 12 are decoded in Rust (two of them only after C's reduction of doubled factors), precision 8 and others, picture sizes equal to, half of, or unrelated to the container's; packets with all, some or no tables; tables-only packets; standard and random Huffman tables (16-bit codes common, sometimes incomplete, rarely invalid; the codes of end-of-band runs often present); 8- and 16-bit quantisation tables with zeros; restart intervals with and without markers; JFIF with and without thumbnail, Adobe, ICC in parts (missing, repeated, out of order), EXIF (valid, cut, repeated), AVI1, the segments and comments only C handles; missing SOI and EOI, fill bytes, two pictures in a packet, trailing bytes. Then the fuzzer mutates 60% of the packets.
+
+Sequential pictures are coded from random symbols block by block (small, up to 10 bits, or at the limits; blocks without end marker; interleaved, per-component and odd scans).
+
+Progressive pictures are coded from a coefficient model, because later scans of a coefficient depend on earlier ones: random coefficients for the whole picture, then a random sequence of scans: first coefficients interleaved or per component at a random bit position; each component's coefficients 1 to 63 cut into one to three bands, each with its own bit position; one refinement scan per remaining bit; end-of-band runs as long as the table has codes for; correction bits in the right places. That gives valid pictures that exercise every branch of the three block functions. Then, some of the time: two scans swapped (refinement before first pass, bands before first coefficients), a scan repeated, a scan dropped, or one scan given senseless parameters (`Se` up to 255, `Ss` up to 69, random `Ah` or `Al`, several components in a band scan, a band starting at 0, another component); a Huffman table replaced between scans; symbols the table lacks left out (the stream then goes out of step with the model). One SOF2 picture in eight gets the scans of a sequential picture instead. Damage comes from mutation, and from the truncation of scan data.
+
+`options`/`setup` vary per case: C IDCT through CPU flags or option, `-idct simple`, IDCTs and `lowres` values that are delegated, the port's portable or SSE2 IDCT, `AV_EF_EXPLODE`, `extern_huff` with valid or broken extradata, `skip_frame` = all, field order, a preset `bits_per_raw_sample`, eight codec tags.
+
+Seeds for the mutation mode: `seed-mix.avi` (small encodes of 4:2:0, 4:2:2, 4:4:4, MPEG range, default and optimal tables, lossless JPEG in two formats, and the two-field sample, joined so that supported and unsupported packets alternate) and `seed-real.avi` (twelve .jpg files of the test suite joined, the progressive one among them). Two seed files, because `fuzz.sh` starts one process per seed file on top of the generated ones and this port was limited to eight.
+
+Coverage was judged from the broken variants and from the share of packets on each side, not measured with a coverage tool.
+
+## What went wrong
+
+- Milestone 2: the wrapping subtraction described in the Summary, caught by a debug-build unit test. It would have been silent in a release build (the wrapped value is the right one), which is the kind of thing `overflow.sh` exists for.
+- Milestone 2: the flat-block shortcut was measured before it was kept, and was not kept.
+- Milestone 1: the first fuzz gate reported mismatches within seconds. They were the two input classes of "Findings"; telling that apart from a port bug needed a tool the harness does not have, because the fuzzer saves only the last packet of a sequence. `results/mjpeg-replay.c` plus a dump switch in the generator (`FFSAFE_MJPEG_DUMP`) fill that gap.
+- Milestone 1: the first avoidance for input class B was too narrow; the long run on v2 met the class twice in 63.8 million packets. Each case was reproduced from its seed and shown to be the C decoder differing from itself before the avoidance was widened. (The output of that run is kept with the private notes.)
+- Milestone 1: the benchmark generator wrote "plain" streams that were still randomly perturbed. Seen as frame counts of 10 and 11 instead of 12 in the first table. Fixed before v2; the v1 synthetic rows are therefore not comparable with later ones.
+- Milestone 1 notes and harness comments described the two input classes; they were made neutral at the start of milestone 2.
+- Small: a unit test that did not compile, one broken string in the shim, a missing include in a check program.
+
+## Shared files
+
+No change was needed. Suggestions:
+
+- `harness/difffuzz.c` saves only the last packet of a failing case. For decoders with state across packets, saving the whole case (and the configuration) would make every mismatch reproducible without a per-codec dump switch.
+- `harness/common.c` `frame_diff` does not compare `sample_aspect_ratio` or cropping. The port sets the aspect ratio as C does (FFmpeg's tests print it), but the fuzzer would not notice a difference.
+- `scripts/fuzz.sh` starts GEN processes plus one per seed file; a limit on the total would let a description list more seed files.
+
+## Not ported, not covered
+
+- **EXIF parsing** is FFmpeg's (`exif.c`), called from the shim on the range Rust located. A limit of the port, as agreed in the task.
+- **Everything on the delegated side of the line**, by design. On those packets the port adds no safety.
+- **A progressive picture spread over packets** (frame header in one, scans in the next) is decoded by C. No real file was seen that does this.
+- **Allocation and negotiation failures** (`ff_set_dimensions`, `ff_get_format`, `ff_get_buffer` failing at the frame header): `apply_sof` is written to leave the state C leaves, but the harness cannot make them fail, so this is untested. The coefficient store of a progressive picture is allocated in Rust; if that allocation fails the process aborts where C would return an error.
+- **Caller-supplied buffers.** A negative or too small line size makes the shim return `AVERROR_BUG` where C would decode. Not fuzzed.
+- **Builds with hardware decoders** (NVDEC, VAAPI): the port offers software formats only. Not built.
+- **Other architectures:** the shim treats any IDCT that is not one of the two it knows as "not ported" and delegates. Not built.
+- **Frame threading:** not declared, as in the C decoder.
+- **Log messages** on Rust-handled packets are mostly absent; return codes are the same.
+- **Stereo (`_JPS`), flipped and AVID streams** are delegated although small; they were left out to keep the line short.
+
+## Not verified
+
+- Benchmarks of v1 and v2 were taken on a busy machine with 11 passes; the final table is from an idle one with 31.
+- Input class B was confirmed as a difference between two instances of the C decoder only.
+- The claim that fields outside `MjState` cannot be changed by a supported packet, and the claim that C never reads its coefficient arrays before clearing them, rest on reading the C code and on the fuzzer; they were not checked mechanically.
+- The fuzzer's packets are small pictures (up to 250 pixels a side); large pictures are covered by FFmpeg's tests and the benchmark streams only (the benchmark checks that both decoders produce the same frames before timing).
+- How well the progressive generator covers the block functions was judged by the four progressive broken variants, each caught within 16 cases, not by a coverage tool.
+- The milestone 1 fuzz outputs in `results/` were overwritten by the milestone 2 runs; their numbers above are from this file's earlier version and from the coordinator's independent run.
+
+## Left for a milestone 3
+
+In rough order of how much real material they would move to the Rust side:
+
+1. **Layouts FFmpeg stretches after decoding** (five of the nine delegated .jpg samples): the picture is decoded as now and then widened or heightened in place by the "upscale" loops at the end of `ff_mjpeg_decode_frame_from_buf`, which read and write the same rows. Small, and entirely after decoding.
+2. **Interlaced two-field packets and the AVID conventions** (the two delegated video samples; common in old capture files): field detection at the first frame header, two pictures per packet onto alternate rows, field polarity from `AVI1`/`AVID` segments, the `AVRn`/`AVDJ` cropping, and with them the `got_picture` state across the two halves. Mostly state logic of the kind milestone 1 mirrored, no new decoding.
+3. **Four components**: CMYK and YCCK with the Adobe transform (pixel post-processing at the end), and alpha.
+4. **12-bit and other precisions** (one sample): 16-bit output, the 10- and 12-bit forms of the IDCT in C and assembly, the output shift for odd precisions.
+5. **Lossless (SOF3)**: a different decoder in the same file (predictors, RGB and YUV paths, Bayer for DNG, the colour transforms). FFmpeg's `ljpeg` encoder exists, so clips are easy. The two input classes of "Findings" live next to this code.
+6. **A progressive picture left open across packets**, `lowres`, other IDCTs, flipped output, stereo.
+7. **JPEG-LS** is a separate file (`jpeglsdec.c`) that shares the marker loop.
+8. The decoders that call mjpegdec.c directly (MJPEG-B, THP, SP5X, AMV, SMV, MxPEG, Media 100, and TIFF, CRI and TDSC, which nest the C decoder by name) are untouched by this port and would each need their own entry.

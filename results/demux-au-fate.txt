@@ -1,0 +1,10 @@
+== au: demuxer FFmpeg picks by default, and the C one by name
+format,au_rs,100
+format,au
+PASS fate-acodec-pcm-f32be
+PASS fate-acodec-pcm-f64be
+PASS fate-lavf-au
+PASS fate-seek-acodec-pcm-f32be
+PASS fate-seek-acodec-pcm-f64be
+PASS fate-seek-lavf-au
+FATE au: 6 passed, 0 failed

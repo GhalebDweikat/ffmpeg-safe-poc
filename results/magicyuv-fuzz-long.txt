@@ -1,0 +1,25 @@
+codec: magicyuv; processes: 17, 1200s each
+no mismatches, no panics, no sanitizer reports
+clean runs: 17
+cases            11687808
+packets          52588524
+decoded          27774960
+rejected         24813564
+refused_configs  0
+accepted         12005429
+invalid          2645742
+header_size      197912
+version          236877
+format           161704
+slice_width      449314
+slice_height     89478
+slice_height_align 50295
+slice_count      2415
+impossible_slice_height 21699
+impossible_height 198945
+huffman_codes    1009343
+huffman_build    1015123
+huffman_short    537497
+accepted_no_frame 10
+mismatches       0
+panics           0

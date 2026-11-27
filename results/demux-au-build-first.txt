@@ -1,0 +1,21 @@
+== FFmpeg: copy source and add the demuxers (/build/w/demux-au)
+== Rust: unit tests and static library (--no-default-features --features demux-au,aic,cinepak,flac,loco,magicyuv,msrle,msvideo1,prores,qtrle,rpza,targa,tta,v210,vble)
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.40s
+    Finished `release` profile [optimized] target(s) in 8.36s
+-rw-r--r-- 2 root root 8708164 Nov 25 03:36 /build/w/demux-au/rust-target/release/libffsafe_ffi.a
+extern const FFInputFormat  ff_au_rs_demuxer;
+77c77
+<     return AVPROBE_SCORE_MAX;
+---
+>     return AVPROBE_SCORE_MAX - 1; /* ffsafe: one less, so that au_rs wins the probe */
+== FFmpeg: configure
+libavdevice/indev_list.c is unchanged
+libavdevice/outdev_list.c is unchanged
+libavformat/protocol_list.c is unchanged
+ffbuild/config.sh is unchanged
+== FFmpeg: make
+-rwxr-xr-x 1 root root 24550192 Nov 25 03:37 ffmpeg
+ D   au              Sun AU
+ D   au_rs           Sun AU, safe Rust port

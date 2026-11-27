@@ -11,7 +11,7 @@ crate-type = ["staticlib"]
 # One feature per decoder, so that a decoder can be built and tested on its
 # own while others are being worked on. The default is all of them.
 [features]
-default = ["rpza", "msrle", "cinepak", "v210", "qtrle", "msvideo1", "targa", "vble", "loco", "magicyuv", "prores", "aic", "flac", "tta"]
+default = ["rpza", "msrle", "cinepak", "v210", "qtrle", "msvideo1", "targa", "vble", "loco", "magicyuv", "prores", "aic", "flac", "tta", "mjpeg"]
 rpza = ["dep:rpza-core"]
 msrle = ["dep:msrle-core"]
 cinepak = ["dep:cinepak-core"]
@@ -26,6 +26,9 @@ prores = ["dep:prores-core"]
 aic = ["dep:aic-core"]
 flac = ["dep:flac-core"]
 tta = ["dep:tta-core"]
+mjpeg = ["dep:mjpeg-core"]
+# Demuxers are named demux-NAME (tta and flac exist as decoders too).
+demux-au = ["dep:au-demux-core"]
 
 [dependencies]
 rpza-core = { path = "../rpza-core", optional = true }
@@ -42,3 +45,5 @@ prores-core = { path = "../prores-core", optional = true }
 aic-core = { path = "../aic-core", optional = true }
 flac-core = { path = "../flac-core", optional = true }
 tta-core = { path = "../tta-core", optional = true }
+mjpeg-core = { path = "../mjpeg-core", optional = true }
+au-demux-core = { path = "../au-demux-core", optional = true }

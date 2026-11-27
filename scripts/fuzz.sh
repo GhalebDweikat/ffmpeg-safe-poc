@@ -40,11 +40,17 @@ done
 wait
 
 echo "codec: $CODEC; processes: $(ls | wc -l), ${SECS}s each"
-# Anything that is not a clean RESULT line is a finding.
-if grep -hv "^RESULT .*mismatches=0 panics=0$" ./*.log | head -n 60 | grep .; then
-    echo "FINDINGS ABOVE"
-else
+# Anything that is not a clean RESULT line is a finding, and so is a process
+# that did not end with one. (The verdict is taken from the count, not from
+# the exit status of the pipeline that prints the findings: with pipefail,
+# more than 60 lines of findings would make that pipeline look empty.)
+logs=$(ls | wc -l)
+clean=$(cat ./*.log | grep -c "^RESULT .*mismatches=0 panics=0$" || true)
+grep -hv "^RESULT .*mismatches=0 panics=0$" ./*.log | head -n 60 || true
+if [ "$clean" = "$logs" ]; then
     echo "no mismatches, no panics, no sanitizer reports"
+else
+    echo "FINDINGS ABOVE ($clean of $logs processes ended cleanly)"
 fi
 cat ./*.log | awk '
     /^RESULT/ {

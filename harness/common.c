@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "libavutil/channel_layout.h"
+#include "libavutil/dict.h"
 #include "libavutil/imgutils.h"
 #include "libavutil/mem.h"
 #include "libavutil/pixdesc.h"
@@ -23,6 +24,7 @@ static const CodecOps *const all_codecs[] = {
     &ops_aic,
     &ops_flac,
     &ops_tta,
+    &ops_mjpeg,
 };
 
 const CodecOps *find_codec(const char *name)
@@ -170,6 +172,23 @@ const char *frame_diff(const AVFrame *a, const AVFrame *b)
         return "format";
     if (a->flags != b->flags)
         return "flags";
+    /* What a decoder attaches to the frame: side data (ICC profile, EXIF,
+     * display matrix, ...) in the same order, and metadata. */
+    if (a->nb_side_data != b->nb_side_data)
+        return "side data count";
+    for (int i = 0; i < a->nb_side_data; i++) {
+        const AVFrameSideData *x = a->side_data[i], *y = b->side_data[i];
+        if (x->type != y->type || x->size != y->size ||
+            (x->size && memcmp(x->data, y->data, x->size)))
+            return "side data";
+    }
+    if (av_dict_count(a->metadata) != av_dict_count(b->metadata))
+        return "metadata";
+    for (const AVDictionaryEntry *e = NULL; (e = av_dict_iterate(a->metadata, e));) {
+        const AVDictionaryEntry *f = av_dict_get(b->metadata, e->key, NULL, AV_DICT_MATCH_CASE);
+        if (!f || strcmp(e->value, f->value))
+            return "metadata";
+    }
     if (a->nb_samples || b->nb_samples) {
         int planes;
         size_t bytes;

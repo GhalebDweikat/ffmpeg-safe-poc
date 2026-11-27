@@ -37,6 +37,18 @@ else
     ALL_CODECS=${ALL_CODECS# }
     CARGO_FEATURES="--no-default-features --features ${feat#,}"
 fi
+# Demuxer ports (scripts/demuxers/NAME.sh, cargo feature demux-NAME; their
+# scripts are demux-*.sh, see demux-common.sh). build.sh adds the finished
+# ones to the main tree, so every tree copied from it has their shims, and
+# every build's Rust library needs their feature. One that is still being
+# worked on has STATUS=wip in its description and is left out.
+FINISHED_DEMUXERS=""
+for d in $(cd "$PROJ/scripts/demuxers" 2>/dev/null && ls ./*.sh 2>/dev/null | sed 's|^\./||; s|\.sh$||'); do
+    grep -q '^STATUS=wip' "$PROJ/scripts/demuxers/$d.sh" && continue
+    FINISHED_DEMUXERS="$FINISHED_DEMUXERS $d"
+    CARGO_FEATURES="$CARGO_FEATURES,demux-$d"
+done
+FINISHED_DEMUXERS=${FINISHED_DEMUXERS# }
 SRC=$ROOT/ffmpeg
 SAMPLES=$BASE/samples
 CLIPS=$ROOT/clips

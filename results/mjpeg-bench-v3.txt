@@ -1,0 +1,30 @@
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+    Finished `release` profile [optimized] target(s) in 5.25s
+== fuzz gate (8s per process)
+RESULT codec=mjpeg seed=50621 mode=generated cases=24896 packets=111862 decoded=53995 rejected=57867 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=15003 mode=generated cases=24320 packets=109779 decoded=53329 rejected=56450 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=19578 mode=mutate-real cases=12800 packets=57845 decoded=40483 rejected=17362 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=69672 mode=generated cases=24000 packets=108125 decoded=52278 rejected=55847 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=103304 mode=generated cases=24512 packets=110323 decoded=53548 rejected=56775 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=13146 mode=mutate-real cases=1728 packets=7786 decoded=4767 rejected=3019 refused_configs=0 mismatches=0 panics=0
+== bench
+input                  size      frames   C us/frame  Rust us/frame   Rust/C    (min)
+path:gray              1280x720      12      1423.59        1392.49    0.978    0.970
+path:411               1280x720      12      2131.83        2102.55    0.986    1.002
+path:440               1280x720      12      2833.56        2747.45    0.970    0.967
+path:420-dc-only       1280x720      12       757.31         386.63    0.511    0.512
+path:444-dense         1280x720      12     18241.24       16298.92    0.894    0.891
+420-mandelbrot-720p-q2 1280x720      24      1466.32        1339.46    0.913    0.923
+420-mpeg-range-720p-q4 1280x720      16      1386.64        1333.46    0.962    0.962
+420-photo-1408x1152-q4 1408x1152     16      2240.74        2099.65    0.937    0.959
+420-testsrc2-1080p-q12 1920x1080     12      1865.35        1111.16    0.596    0.589
+420-testsrc2-720p-q3   1280x720      24      1132.10         760.36    0.672    0.677
+422-mandelbrot-720p-q6 1280x720      24      1539.25        1164.06    0.756    0.750
+422-testsrc2-720p-q3   1280x720      24      1433.51         947.14    0.661    0.660
+444-photo-1408x1152-q2 1408x1152     12      4619.34        4335.46    0.939    0.961
+444-testsrc2-720p-q3   1280x720      24      2050.48        1391.49    0.679    0.676
+delegated-progressive  64x43          1        46.97          47.56    1.013    1.012
+delegated-two-fields   468x312        3      1536.60        1549.66    1.009    0.992
+real-exif-landscape    200x300        1       180.09         172.96    0.960    0.958
+real-jfif-photo        807x538        1      1383.88        1297.55    0.938    0.949
+real-rgb-baseline      64x43          1        27.84          26.23    0.942    0.944

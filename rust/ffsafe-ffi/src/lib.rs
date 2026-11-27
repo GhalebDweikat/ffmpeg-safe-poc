@@ -9,12 +9,16 @@
 mod aic;
 #[cfg(feature = "cinepak")]
 mod cinepak;
+#[cfg(feature = "demux-au")]
+mod demux_au;
 #[cfg(feature = "flac")]
 mod flac;
 #[cfg(feature = "loco")]
 mod loco;
 #[cfg(feature = "magicyuv")]
 mod magicyuv;
+#[cfg(feature = "mjpeg")]
+mod mjpeg;
 #[cfg(feature = "msrle")]
 mod msrle;
 #[cfg(feature = "msvideo1")]

@@ -4,3 +4,4 @@ target/
 *.o
 mismatch.bin
 .claude/
+/private/

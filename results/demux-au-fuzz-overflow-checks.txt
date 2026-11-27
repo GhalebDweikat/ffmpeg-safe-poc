@@ -1,0 +1,47 @@
+== unit tests, debug build
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== library with overflow checks
+    Finished `release` profile [optimized] target(s) in 0.15s
+demuxer: au; processes: 6, 90s each, seeds 5001 to 5006; seed files: 11
+no mismatches, no panics, no sanitizer reports
+clean runs: 6
+cases                        2811616
+generated                    1827658
+mutated_real                 843063
+random                       140895
+probe_yes                    2386184
+default_format_checks        596515
+claimed_by_another_format    0
+opened                       1933662
+refused                      877954
+with_metadata                689785
+opened_after_probing         301309
+probing_found_other          49277
+find_stream_info             242198
+packets                      6065710
+packet_bytes                 32290082757
+read_errors                  3625362
+seeks                        5129425
+seeks_ok                     3387250
+flushes                      746855
+tampers                      746060
+not_seekable                 704214
+size_unknown                 1125026
+short_reads                  937851
+read_error_at_offset         112406
+opened_tag_23                161335
+opened_tag_6                 161165
+opened_tag_2                 162055
+opened_tag_7                 161419
+opened_tag_1                 228557
+opened_tag_27                161139
+opened_tag_24                162083
+opened_tag_5                 161255
+opened_tag_3                 160947
+opened_tag_926037554         81546
+opened_tag_4                 161258
+opened_tag_26                85189
+opened_tag_25                85714
+mismatches                   0
+panics                       0

@@ -1,0 +1,10 @@
+codec: tta; processes: 16, 1200s each
+no mismatches, no panics, no sanitizer reports
+clean runs: 16
+cases            13123584
+packets          52100079
+decoded          24970835
+rejected         27129244
+refused_configs  1545297
+mismatches       0
+panics           0

@@ -1,0 +1,23 @@
+columns: variant | Rust unit tests | FFmpeg's tests | differential fuzz (10 s, one process)
+probe: zero channel count accepted | caught (1 tests) | missed | caught: case=280 what="probe score for the first 136 bytes 
+data size -1 not taken as unknown | caught (1 tests) | missed | caught: case=16 what="stream duration 
+bit rate not wrapped at 32 bits | caught (1 tests) | missed | caught: case=1 what="bit_rate 
+G.726 block size times channels | caught (1 tests) | missed | caught: case=3 what="block_align 
+channel limit off by one | caught (1 tests) | missed | caught: case=75 what="avformat_open_input 
+annotation: newline does not end a value | caught (1 tests) | missed | caught: case=7 what="format metadata 
+annotation: keys compared with case | caught (1 tests) | missed | caught: case=6 what="format metadata 
+packet size not a power of two | caught (1 tests) | caught: seek-acodec-pcm-f32be seek-acodec-pcm-f64be seek-lavf-au | caught: case=4 what="number of read callbacks 
+seek: header size not added | caught (2 tests) | caught: seek-acodec-pcm-f32be seek-acodec-pcm-f64be seek-lavf-au | caught: case=4 what="avio position 
+seek: timestamp not rounded to nearest | caught (3 tests) | missed | caught: case=22 what="cur_dts 
+
+thread '<unnamed>' (308663) panicked at au-demux-core/src/lib.rs:301:62:
+assertion failed: n != 7
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+panic when 7 annotation bytes are left | missed | missed | caught: case=121 what="avformat_open_input 
+-- good library restored; FFmpeg's tests again:
+PASS fate-acodec-pcm-f32be
+PASS fate-acodec-pcm-f64be
+PASS fate-lavf-au
+PASS fate-seek-acodec-pcm-f32be
+PASS fate-seek-acodec-pcm-f64be
+PASS fate-seek-lavf-au

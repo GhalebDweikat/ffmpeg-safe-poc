@@ -1,0 +1,11 @@
+-rwxr-xr-x 1 root root 30677040 Nov 26 09:18 /build/harness/difffuzz-asan
+codec: mjpeg; processes: 8, 120s each
+no mismatches, no panics, no sanitizer reports
+clean runs: 8
+cases            748544
+packets          3368256
+decoded          1683213
+rejected         1685043
+refused_configs  0
+mismatches       0
+panics           0

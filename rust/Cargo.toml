@@ -14,6 +14,8 @@ members = [
     "aic-core",
     "flac-core",
     "tta-core",
+    "mjpeg-core",
+    "au-demux-core",
     "ffsafe-ffi",
 ]
 resolver = "2"

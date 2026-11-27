@@ -1,0 +1,16 @@
+RESULT codec=mjpeg seed=136104 mode=generated cases=33664 packets=151591 decoded=74680 rejected=76911 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=75813 mode=generated cases=33664 packets=151173 decoded=74384 rejected=76789 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=247161 mode=generated cases=32448 packets=145806 decoded=71892 rejected=73914 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=31568 mode=mutate-real cases=18752 packets=83815 decoded=58953 rejected=24862 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=57612 mode=generated cases=33984 packets=152897 decoded=75024 rejected=77873 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=11152 mode=mutate-real cases=2688 packets=11980 decoded=7513 rejected=4467 refused_configs=0 mismatches=0 panics=0
+input                  size      frames   C us/frame  Rust us/frame   Rust/C    (min)
+path:gray              1280x720      12      1259.83        1243.49    0.987    0.986
+path:411               1280x720      12      1950.93        1923.22    0.986    0.993
+path:440               1280x720      12      2535.18        2558.19    1.009    0.992
+path:420-dc-only       1280x720      12       675.09         349.06    0.517    0.514
+path:444-dense         1280x720      12     17012.44       15298.66    0.899    0.895
+path:prog-gray         1280x720      12      2501.23        2635.73    1.054    1.041
+path:prog-420          1280x720      12      3512.00        3599.91    1.025    1.013
+path:prog-photo-420    1280x720      12      2183.95        2095.66    0.960    0.964
+path:prog-photo-444    1280x720      12      3950.68        3854.45    0.976    0.976

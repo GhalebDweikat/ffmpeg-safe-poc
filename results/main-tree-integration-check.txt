@@ -1,0 +1,145 @@
+#### build.sh, no environment
+== Rust: unit tests and static library (/build)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.20s
+    Finished `release` profile [optimized] target(s) in 4.36s
+-rw-r--r-- 2 root root 8708164 Nov 26 08:15 /build/rust-target/release/libffsafe_ffi.a
+== FFmpeg: copy source and add the ports
+15
+extern const FFInputFormat  ff_au_rs_demuxer;
+== FFmpeg: configure
+libavdevice/indev_list.c is unchanged
+libavdevice/outdev_list.c is unchanged
+libavformat/protocol_list.c is unchanged
+ffbuild/config.sh is unchanged
+== FFmpeg: make
+-rwxr-xr-x 1 root root 24550192 Nov 26 08:16 ffmpeg
+ VF...D aic_rs               Apple Intermediate Codec, safe Rust port (codec aic)
+ V....D cinepak_rs           Cinepak, safe Rust port (codec cinepak)
+ V....D loco_rs              LOCO, safe Rust port (codec loco)
+ VF...D magicyuv_rs          MagicYUV video, safe Rust port (codec magicyuv)
+ V....D msrle_rs             Microsoft RLE, safe Rust port (codec msrle)
+ V....D msvideo1_rs          Microsoft Video 1, safe Rust port (codec msvideo1)
+ V....D prores_rs            Apple ProRes (iCodec Pro), safe Rust port (codec prores)
+ V....D qtrle_rs             QuickTime Animation (RLE) video, safe Rust port (codec qtrle)
+ V....D rpza_rs              QuickTime video (RPZA), safe Rust port (codec rpza)
+ V....D targa_rs             Truevision Targa image, safe Rust port (codec targa)
+ VF...D v210_rs              Uncompressed 4:2:2 10-bit, safe Rust port (codec v210)
+ VF...D vble_rs              VBLE Lossless Codec, safe Rust port (codec vble)
+ A....D flac_rs              FLAC (Free Lossless Audio Codec), safe Rust port (codec flac)
+ AF...D tta_rs               TTA (True Audio), safe Rust port (codec tta)
+ D   au_rs           Sun AU, safe Rust port
+build exit 0
+#### detection
+ D   au              Sun AU
+ D   au_rs           Sun AU, safe Rust port
+format,au_rs,100
+format,au
+77c77
+<     return AVPROBE_SCORE_MAX;
+---
+>     return AVPROBE_SCORE_MAX - 1; /* ffsafe: one less, so that au_rs wins the probe */
+208:extern const FFCodec ff_mjpeg_rs_decoder;
+15
+#### fate.sh rpza
+PASS fate-vsynth_lena-rpza
+FATE rpza: 5 passed, 0 failed
+#### demux-harness + demux-fate (main tree)
+-rwxr-xr-x 1 root root 91635504 Nov 26 07:43 difffuzz-checked
+-rwxr-xr-x 1 root root 91024024 Nov 19 02:09 difffuzz-tta-mismatch
+== au files
+57600032 bench-mulaw-8k-mono.au
+105840032 bench-s16-44k-stereo.au
+16032 seed-alaw.au
+176432 seed-f32.au
+460832 seed-f64.au
+16032 seed-g722.au
+8032 seed-g726.au
+3296 seed-long-title.au
+16056 seed-mulaw.au
+176456 seed-s16.au
+72032 seed-s24.au
+158792 seed-s32.au
+32056 seed-s8.au
+== au: demuxer FFmpeg picks by default, and the C one by name
+format,au_rs,100
+format,au
+PASS fate-acodec-pcm-f32be
+PASS fate-acodec-pcm-f64be
+PASS fate-lavf-au
+PASS fate-seek-acodec-pcm-f32be
+PASS fate-seek-acodec-pcm-f64be
+PASS fate-seek-lavf-au
+FATE au: 6 passed, 0 failed
+#### demux-fuzz 60 s x 4 (main tree)
+demuxer: au; processes: 4, 60s each, seeds 9001 to 9004; seed files: 11
+no mismatches, no panics, no sanitizer reports
+clean runs: 4
+cases                        1355456
+generated                    882006
+mutated_real                 405489
+random                       67961
+probe_yes                    1150476
+default_format_checks        287756
+claimed_by_another_format    0
+opened                       931935
+refused                      423521
+#### fate.sh, no arguments
+fate exit 1
+FATE aic: 2 passed, 0 failed
+FATE cinepak: 8 passed, 0 failed
+FAIL fate-cover-art-flac
+FATE flac: 35 passed, 1 failed
+FATE loco: 2 passed, 0 failed
+FATE magicyuv: 11 passed, 0 failed
+FATE msrle: 5 passed, 0 failed
+FATE msvideo1: 6 passed, 0 failed
+FATE prores: 31 passed, 0 failed
+FATE qtrle: 17 passed, 0 failed
+FATE rpza: 5 passed, 0 failed
+FATE targa: 12 passed, 0 failed
+FATE tta: 8 passed, 0 failed
+FATE v210: 9 passed, 0 failed
+FATE vble: 1 passed, 0 failed
+format,au_rs,100
+format,au
+FATE au: 6 passed, 0 failed
+#### decoder work mode
+15
+== FFmpeg: make
+-rwxr-xr-x 1 root root 24550192 Nov 26 08:18 ffmpeg
+ V....D rpza_rs              QuickTime video (RPZA), safe Rust port (codec rpza)
+FATE rpza: 5 passed, 0 failed
+1
+demux-au
+mjpeg
+ALL_DONE

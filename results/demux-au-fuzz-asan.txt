@@ -1,0 +1,46 @@
+
+License: LGPL version 2.1 or later
+CC	libavutil/error.o
+-rwxr-xr-x 1 root root 13533208 Nov 26 09:37 /build/harness/demuxfuzz-asan
+demuxer: au; processes: 6, 90s each, seeds 3001 to 3006; seed files: 11
+no mismatches, no panics, no sanitizer reports
+clean runs: 6
+cases                        328544
+generated                    213860
+mutated_real                 98197
+random                       16487
+probe_yes                    278855
+default_format_checks        69869
+claimed_by_another_format    0
+opened                       225733
+refused                      102811
+with_metadata                80202
+opened_after_probing         35203
+probing_found_other          5837
+find_stream_info             28195
+packets                      704502
+packet_bytes                 3779612617
+read_errors                  422990
+seeks                        598833
+seeks_ok                     395926
+flushes                      86462
+tampers                      87144
+not_seekable                 81864
+size_unknown                 131297
+short_reads                  109399
+read_error_at_offset         13169
+opened_tag_26                9987
+opened_tag_7                 18813
+opened_tag_27                18871
+opened_tag_1                 26596
+opened_tag_4                 19069
+opened_tag_5                 18744
+opened_tag_926037554         9692
+opened_tag_3                 18733
+opened_tag_6                 18878
+opened_tag_23                18887
+opened_tag_2                 18750
+opened_tag_25                9931
+opened_tag_24                18782
+mismatches                   0
+panics                       0

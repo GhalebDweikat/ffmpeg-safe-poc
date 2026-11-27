@@ -103,6 +103,8 @@ extern const CodecOps ops_aic      __attribute__((weak));
 extern const CodecOps ops_flac     __attribute__((weak));
 extern const CodecOps ops_tta      __attribute__((weak));
 
+extern const CodecOps ops_mjpeg    __attribute__((weak));
+
 const CodecOps *find_codec(const char *name);
 
 extern uint64_t rng;
@@ -113,7 +115,7 @@ void mutate(Buf *b, const CodecOps *ops);
 
 void cfg_to_context(const Cfg *cfg, AVCodecContext *ctx);
 
-/* Compare everything a caller can see. Video: format, size, flags, picture
+/* Compare everything a caller can see: side data and metadata, and then. Video: format, size, flags, picture
  * type, colour properties, every visible sample of every plane, and the
  * palette. Audio: sample format, sample count, sample rate, channel
  * layout, flags, and every sample. Returns NULL when equal, else the name

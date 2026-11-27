@@ -1,0 +1,42 @@
+demuxer: au; processes: 6, 240s each, seeds 1001 to 1006; seed files: 11
+no mismatches, no panics, no sanitizer reports
+clean runs: 6
+cases                        7382096
+generated                    4797895
+mutated_real                 2214963
+random                       369238
+probe_yes                    6267037
+default_format_checks        1565735
+claimed_by_another_format    0
+opened                       5077831
+refused                      2304265
+with_metadata                1811401
+opened_after_probing         791564
+probing_found_other          130000
+find_stream_info             634713
+packets                      15905859
+packet_bytes                 85044940636
+read_errors                  9525826
+seeks                        13467836
+seeks_ok                     8894696
+flushes                      1955065
+tampers                      1954852
+not_seekable                 1846174
+size_unknown                 2953685
+short_reads                  2462742
+read_error_at_offset         295598
+opened_tag_1                 599780
+opened_tag_5                 423592
+opened_tag_926037554         213783
+opened_tag_2                 424849
+opened_tag_7                 423843
+opened_tag_6                 424144
+opened_tag_4                 424559
+opened_tag_27                424136
+opened_tag_3                 423347
+opened_tag_25                224308
+opened_tag_23                423291
+opened_tag_26                222828
+opened_tag_24                425371
+mismatches                   0
+panics                       0

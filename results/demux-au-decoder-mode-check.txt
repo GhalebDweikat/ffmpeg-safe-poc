@@ -1,0 +1,19 @@
+demux-au
+mjpeg
+== Rust: unit tests and static library (/build/w/rpza)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.41s
+    Finished `release` profile [optimized] target(s) in 8.90s
+-rw-r--r-- 2 root root 8685386 Nov 25 03:40 /build/w/rpza/rust-target/release/libffsafe_ffi.a
+== FFmpeg: copy source and add the ports
+14
+== FFmpeg: make
+-rwxr-xr-x 1 root root 24537904 Nov 25 03:40 ffmpeg
+ V....D rpza_rs              QuickTime video (RPZA), safe Rust port (codec rpza)
+build exit 0
+PASS fate-vsynth3-rpza
+PASS fate-vsynth_lena-rpza
+FATE rpza: 5 passed, 0 failed
+demux-au
+mjpeg

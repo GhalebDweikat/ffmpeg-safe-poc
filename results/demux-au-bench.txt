@@ -1,0 +1,7 @@
+file                         what          bytes     count      C per s   Rust per s   Rust/C    (min)
+bench-mulaw-8k-mono.au       packets    57600032    112500      4423070      4421172    1.000    0.980
+bench-s16-44k-stereo.au      packets   105840032      6460       685881       688103    0.997    0.997
+seed-s16.au                  opens        176456      2000       294042       295459    0.995    0.978
+seed-mulaw.au                opens         16056      2000       305099       299684    1.018    1.005
+seed-long-title.au           opens          3296      2000        96025       136356    0.704    0.706
+Rust/C is the ratio of times (median of 31 passes, and of the fastest passes): below 1 the port is faster.

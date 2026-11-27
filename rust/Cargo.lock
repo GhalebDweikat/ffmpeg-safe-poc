@@ -7,6 +7,10 @@ name = "aic-core"
 version = "0.1.0"
 
 [[package]]
+name = "au-demux-core"
+version = "0.1.0"
+
+[[package]]
 name = "cinepak-core"
 version = "0.1.0"
 
@@ -15,10 +19,12 @@ name = "ffsafe-ffi"
 version = "0.1.0"
 dependencies = [
  "aic-core",
+ "au-demux-core",
  "cinepak-core",
  "flac-core",
  "loco-core",
  "magicyuv-core",
+ "mjpeg-core",
  "msrle-core",
  "msvideo1-core",
  "prores-core",
@@ -40,6 +46,10 @@ version = "0.1.0"
 
 [[package]]
 name = "magicyuv-core"
+version = "0.1.0"
+
+[[package]]
+name = "mjpeg-core"
 version = "0.1.0"
 
 [[package]]

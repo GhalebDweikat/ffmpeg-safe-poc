@@ -1,0 +1,86 @@
+test                                     result  rust_frames  rust_no_frame  delegated  side
+fate-jpg-12bpp                           PASS             0              0          2  c
+fate-jpg-jfif                            PASS             1              1          0  rust
+fate-jpg-rgb-baseline                    PASS             1              1          0  rust
+fate-jpg-rgb-progressive                 PASS             1              1          0  rust
+fate-jpg-rgb-221                         PASS             0              0          2  c
+fate-jpg-rgb-1                           PASS             0              0          2  c
+fate-jpg-rgb-2                           PASS             0              0          2  c
+fate-jpg-rgb-3                           PASS             0              0          2  c
+fate-jpg-rgb-4                           PASS             0              0          2  c
+fate-jpg-rgb-5                           PASS             0              0          2  c
+fate-jpg-exif-autorotate                 PASS             1              1          0  rust
+fate-jpg-exif-rotation-override          PASS             1              1          0  rust
+fate-exif-image-jpg                      PASS             1              1          0  rust
+fate-exif-image-embedded                 PASS             1              1          0  rust
+fate-exif-image-tiff                     PASS             -              -          -  not through mjpeg_rs
+fate-cover-art-ape                       PASS             0              1          0  rust
+fate-cover-art-flac                      PASS             0              1          0  rust
+fate-cover-art-m4a                       PASS             0              1          0  rust
+fate-cover-art-ogg                       PASS             0              2          0  rust
+fate-cover-art-wma                       PASS             0              1          0  rust
+fate-cover-art-wma-id3                   PASS             0              1          0  rust
+fate-cover-art-wma-metadatalib           PASS             0              2          0  rust
+fate-cover-art-wv                        PASS             0              1          0  rust
+fate-mjpeg-ticket3229                    PASS             0              0          4  c
+fate-avid-meridian                       PASS             0              0         11  c
+fate-avid-interlaced                     PASS             -              -          -  not through mjpeg_rs
+fate-id3v2-priv                          PASS             -              -          -  not through mjpeg_rs
+fate-id3v2-invalid-tags                  PASS             -              -          -  not through mjpeg_rs
+fate-id3v2-utf16-bom                     PASS             0              3          0  rust
+fate-smjpeg-demux                        PASS             0              1          0  rust
+fate-jpegls-2bpc                         PASS             -              -          -  not through mjpeg_rs
+fate-jpegls-3bpc                         PASS             -              -          -  not through mjpeg_rs
+fate-jpegls-5bpc                         PASS             -              -          -  not through mjpeg_rs
+fate-jpegls-7bpc                         PASS             -              -          -  not through mjpeg_rs
+fate-jpegls-ilv0-rst                     PASS             -              -          -  not through mjpeg_rs
+fate-jpegls-ilv1-rst                     PASS             -              -          -  not through mjpeg_rs
+fate-amv                                 PASS             -              -          -  not through mjpeg_rs
+fate-thp                                 PASS             -              -          -  not through mjpeg_rs
+fate-sp5x                                PASS             -              -          -  not through mjpeg_rs
+fate-smvjpeg                             PASS             -              -          -  not through mjpeg_rs
+fate-mxpeg                               PASS             -              -          -  not through mjpeg_rs
+fate-mjpegb                              PASS             -              -          -  not through mjpeg_rs
+fate-media100                            PASS             -              -          -  not through mjpeg_rs
+fate-vsynth1-mjpeg                       PASS            50              1          0  rust
+fate-vsynth2-mjpeg                       PASS            50              1          0  rust
+fate-vsynth3-mjpeg                       PASS            50              1          0  rust
+fate-vsynth_lena-mjpeg                   PASS            50              1          0  rust
+fate-vsynth1-mjpeg-422                   PASS            50              1          0  rust
+fate-vsynth2-mjpeg-422                   PASS            50              1          0  rust
+fate-vsynth3-mjpeg-422                   PASS            50              1          0  rust
+fate-vsynth_lena-mjpeg-422               PASS            50              1          0  rust
+fate-vsynth1-mjpeg-444                   PASS            50              1          0  rust
+fate-vsynth2-mjpeg-444                   PASS            50              1          0  rust
+fate-vsynth3-mjpeg-444                   PASS            50              1          0  rust
+fate-vsynth_lena-mjpeg-444               PASS            50              1          0  rust
+fate-vsynth1-mjpeg-trell                 PASS            50              1          0  rust
+fate-vsynth2-mjpeg-trell                 PASS            50              1          0  rust
+fate-vsynth3-mjpeg-trell                 PASS            50              1          0  rust
+fate-vsynth_lena-mjpeg-trell             PASS            50              1          0  rust
+fate-vsynth1-mjpeg-huffman               PASS            50              1          0  rust
+fate-vsynth2-mjpeg-huffman               PASS            50              1          0  rust
+fate-vsynth3-mjpeg-huffman               PASS            50              1          0  rust
+fate-vsynth_lena-mjpeg-huffman           PASS            50              1          0  rust
+fate-vsynth1-mjpeg-trell-huffman         PASS            50              1          0  rust
+fate-vsynth2-mjpeg-trell-huffman         PASS            50              1          0  rust
+fate-vsynth3-mjpeg-trell-huffman         PASS            50              1          0  rust
+fate-vsynth_lena-mjpeg-trell-huffman     PASS            50              1          0  rust
+fate-vsynth1-ljpeg                       PASS             0              0         51  c
+fate-vsynth2-ljpeg                       PASS             0              0         51  c
+fate-vsynth3-ljpeg                       PASS             0              0         51  c
+fate-vsynth_lena-ljpeg                   PASS             0              0         51  c
+fate-vsynth1-jpegls                      PASS             -              -          -  not through mjpeg_rs
+fate-vsynth2-jpegls                      PASS             -              -          -  not through mjpeg_rs
+fate-vsynth3-jpegls                      PASS             -              -          -  not through mjpeg_rs
+fate-vsynth_lena-jpegls                  PASS             -              -          -  not through mjpeg_rs
+fate-vsynth1-amv                         PASS             -              -          -  not through mjpeg_rs
+fate-vsynth2-amv                         PASS             -              -          -  not through mjpeg_rs
+fate-vsynth3-amv                         PASS             -              -          -  not through mjpeg_rs
+fate-vsynth_lena-amv                     PASS             -              -          -  not through mjpeg_rs
+fate-lavf-jpg                            PASS            13              1          0  rust
+fate-lavf-smjpeg                         PASS            25              1          0  rust
+fate-seek-lavf-jpg                       PASS            13              2          0  rust
+fate-seek-vsynth_lena-mjpeg              PASS            50              2          0  rust
+fate-seek-vsynth_lena-ljpeg              PASS             0              0         52  c
+fate-seek-vsynth_lena-jpegls             PASS             -              -          -  not through mjpeg_rs

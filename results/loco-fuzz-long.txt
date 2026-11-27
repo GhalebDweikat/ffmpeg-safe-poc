@@ -1,0 +1,10 @@
+codec: loco; processes: 16, 1200s each
+no mismatches, no panics, no sanitizer reports
+clean runs: 16
+cases            24091584
+packets          97424446
+decoded          59776183
+rejected         37648263
+refused_configs  2438021
+mismatches       0
+panics           0

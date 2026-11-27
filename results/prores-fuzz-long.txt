@@ -1,0 +1,10 @@
+codec: prores; processes: 17, 1200s each
+no mismatches, no panics, no sanitizer reports
+clean runs: 17
+cases            20049024
+packets          90225984
+decoded          36410605
+rejected         53815379
+refused_configs  0
+mismatches       0
+panics           0

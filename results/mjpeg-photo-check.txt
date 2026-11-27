@@ -1,0 +1,2 @@
+prog-photo-420: packet 93959 bytes, 1280x720 yuvj420p, luma PSNR against the source frame 57.4 dB
+prog-photo-444: packet 164751 bytes, 1280x720 yuvj444p, luma PSNR against the source frame 55.1 dB

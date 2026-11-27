@@ -1,0 +1,15 @@
+== unit tests, debug build
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== library with overflow checks
+    Finished `release` profile [optimized] target(s) in 5.91s
+codec: mjpeg; processes: 8, 120s each
+no mismatches, no panics, no sanitizer reports
+clean runs: 8
+cases            2241600
+packets          10089218
+decoded          5165823
+rejected         4923395
+refused_configs  0
+mismatches       0
+panics           0

@@ -1,0 +1,10 @@
+codec: aic; processes: 16, 1200s each
+no mismatches, no panics, no sanitizer reports
+clean runs: 16
+cases            18754816
+packets          84393231
+decoded          47427095
+rejected         36966136
+refused_configs  0
+mismatches       0
+panics           0

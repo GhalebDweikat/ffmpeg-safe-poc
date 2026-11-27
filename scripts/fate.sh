@@ -32,4 +32,8 @@ for c in ${@:-$ALL_CODECS}; do
     echo "FATE $c: $pass passed, $fail failed"
     total_fail=$((total_fail + fail))
 done
+# With no arguments, in the main tree: the finished demuxer ports' tests too.
+if [ $# -eq 0 ] && [ -z "${FFSAFE_WORK:-}" ]; then
+    env -u FFSAFE_DEMUX_WORK bash "$PROJ/scripts/demux-fate.sh" || total_fail=$((total_fail + 1))
+fi
 exit $((total_fail > 0))
