@@ -1,40 +1,53 @@
 input                  size      frames   C us/frame  Rust us/frame   Rust/C    (min)
-path:gray              1280x720      12      1251.37        1228.50    0.982    0.974
-path:411               1280x720      12      1908.83        1873.72    0.982    0.979
-path:440               1280x720      12      2555.71        2512.27    0.983    0.983
-path:420-dc-only       1280x720      12       681.46         357.66    0.525    0.522
-path:444-dense         1280x720      12     16884.24       15084.51    0.893    0.891
-path:prog-gray         1280x720      12      2521.81        2510.26    0.995    0.995
-path:prog-420          1280x720      12      3502.85        3486.52    0.995    0.979
-path:prog-photo-420    1280x720      12      2074.51        2063.83    0.995    0.996
-path:prog-photo-444    1280x720      12      3991.16        3924.73    0.983    0.982
-path:stretch-h2        1280x720      12      1809.33        1579.74    0.873    0.866
-path:stretch-h3        1280x720      12      4104.38        4117.44    1.003    0.986
-path:stretch-h4-rgb    1280x720      12      3404.28        2294.24    0.674    0.671
-path:stretch-v2        1280x720      12      1709.42        1595.97    0.934    0.933
-path:stretch-v3        1280x720      12      1865.18        1694.37    0.908    0.917
-path:prog-stretch-hv   1280x720      12      5298.28        4988.19    0.941    0.950
-420-mandelbrot-720p-q2 1280x720      24      1346.93        1229.51    0.913    0.912
-420-mpeg-range-720p-q4 1280x720      16      1229.37        1196.55    0.973    0.975
-420-photo-1408x1152-q4 1408x1152     16      2009.71        1957.96    0.974    0.965
-420-testsrc2-1080p-q12 1920x1080     12      1659.49        1030.57    0.621    0.605
-420-testsrc2-720p-q3   1280x720      24      1026.33         732.89    0.714    0.711
-422-mandelbrot-720p-q6 1280x720      24      1394.85        1072.15    0.769    0.758
-422-testsrc2-720p-q3   1280x720      24      1289.97         892.79    0.692    0.691
-444-photo-1408x1152-q2 1408x1152     12      4057.70        4025.06    0.992    0.983
-444-testsrc2-720p-q3   1280x720      24      1858.53        1317.78    0.709    0.706
-delegated-12bpp        999x749        1      2953.31        2972.95    1.007    1.003
-delegated-two-fields   468x312        3      1415.05        1405.13    0.993    1.005
-real-exif-landscape    200x300        1       159.90         155.57    0.973    0.972
-real-jfif-photo        807x538        1      1250.59        1167.19    0.933    0.949
-real-rgb-baseline      64x43          1        24.12          22.77    0.944    0.940
-real-rgb-progressive   64x43          1        52.34          48.49    0.926    0.906
-real-stretch-h2        64x64          1        18.59          15.95    0.858    0.866
-real-stretch-rgb-h4    64x64          1        59.14          50.52    0.854    0.855
-real-stretch-rgb-hv    64x43          1        25.23          26.41    1.047    1.008
+path:gray              1280x720      12      1264.98        1229.36    0.972    0.971
+path:411               1280x720      12      1943.63        1904.69    0.980    0.973
+path:440               1280x720      12      2612.29        2523.75    0.966    0.972
+path:420-dc-only       1280x720      12       677.40         356.30    0.526    0.528
+path:444-dense         1280x720      12     16939.62       15076.32    0.890    0.899
+path:prog-gray         1280x720      12      2521.52        2587.25    1.026    1.005
+path:prog-420          1280x720      12      3495.74        3473.01    0.993    0.995
+path:prog-photo-420    1280x720      12      2189.35        2109.00    0.963    0.969
+path:prog-photo-444    1280x720      12      3945.35        3921.24    0.994    0.985
+path:stretch-h2        1280x720      12      1798.55        1563.93    0.870    0.868
+path:stretch-h3        1280x720      12      4051.04        4063.68    1.003    0.998
+path:stretch-h4-rgb    1280x720      12      3385.84        2283.99    0.675    0.673
+path:stretch-v2        1280x720      12      1693.12        1584.04    0.936    0.935
+path:stretch-v3        1280x720      12      1833.46        1686.95    0.920    0.921
+path:prog-stretch-hv   1280x720      12      5312.30        5005.64    0.942    0.947
+path:four-444          1280x720      12      5043.46        4909.36    0.973    0.975
+path:four-420          1280x720      12      3186.80        3080.87    0.967    0.965
+path:cmyk              1280x720      12      5785.77        5069.02    0.876    0.879
+path:ycck              1280x720      12      6070.65        5406.81    0.891    0.894
+path:ycck-420          1280x720      12      4867.18        3662.15    0.752    0.751
+path:cmyk-half         1280x720      12      4343.05        2685.69    0.618    0.636
+path:prog-ycck-420     1280x720      12      5419.58        4064.17    0.750    0.742
+420-mandelbrot-720p-q2 1280x720      24      1319.81        1197.85    0.908    0.905
+420-mpeg-range-720p-q4 1280x720      16      1201.74        1131.35    0.941    0.941
+420-photo-1408x1152-q4 1408x1152     16      2013.11        1871.18    0.929    0.934
+420-testsrc2-1080p-q12 1920x1080     12      1670.22        1027.55    0.615    0.611
+420-testsrc2-720p-q3   1280x720      24      1014.74         703.97    0.694    0.689
+422-mandelbrot-720p-q6 1280x720      24      1393.91        1060.27    0.761    0.752
+422-testsrc2-720p-q3   1280x720      24      1296.79         930.85    0.718    0.721
+444-photo-1408x1152-q2 1408x1152     12      4081.23        3892.80    0.954    0.950
+444-testsrc2-720p-q3   1280x720      24      1850.46        1256.97    0.679    0.675
+cmyk-photo-444         1408x1152      1      8640.18        7345.76    0.850    0.847
+delegated-12bpp        999x749        1      2910.33        2927.49    1.006    1.010
+delegated-two-fields   468x312        3      1397.11        1396.04    0.999    0.998
+real-exif-landscape    200x300        1       159.13         155.10    0.975    0.968
+real-jfif-photo        807x538        1      1248.81        1166.59    0.934    0.952
+real-rgb-baseline      64x43          1        24.28          23.19    0.955    0.953
+real-rgb-progressive   64x43          1        47.35          43.43    0.917    0.915
+real-stretch-h2        64x64          1        18.42          16.09    0.874    0.863
+real-stretch-rgb-h4    64x64          1        56.17          45.90    0.817    0.802
+real-stretch-rgb-hv    64x43          1        21.52          20.39    0.948    0.906
+ycck-photo-420         1408x1152      1      7560.32        5429.84    0.718    0.715
+ycck-photo-444         1408x1152      1      9076.97        7829.96    0.863    0.865
+ycck-photo-k-half      1408x1152      1      8112.14        5597.46    0.690    0.680
+ycck-photo-prog        1408x1152      1     11011.83        9129.11    0.829    0.812
 
-# The highest row above is one 64x43 picture of 25 us a frame. Timed again on its own with 301 passes
-# (taskset -c 6 bench mjpeg real-stretch-rgb-hv.jpg 301), three times:
-#   c_us_per_frame=25.03 rs_us_per_frame=25.40 rs_over_c_median=1.015 rs_over_c_min=0.968
-#   c_us_per_frame=25.27 rs_us_per_frame=25.45 rs_over_c_median=1.007 rs_over_c_min=0.966
-#   c_us_per_frame=25.17 rs_us_per_frame=25.34 rs_over_c_median=1.007 rs_over_c_min=0.960
+# bash /proj/scripts/bench.sh mjpeg 31 6 all, machine otherwise idle (load average 0.9 at the end).
+# The one row above parity, path:prog-gray (code that milestone 4 did not touch), timed again on its
+# own with 101 passes (taskset -c 6 bench mjpeg synth:prog-gray:1280x720:12 101), three times:
+#   c_us_per_frame=2526.63 rs_us_per_frame=2536.80 rs_over_c_median=1.004 rs_over_c_min=0.999
+#   c_us_per_frame=2521.88 rs_us_per_frame=2528.43 rs_over_c_median=1.003 rs_over_c_min=1.000
+#   c_us_per_frame=2510.39 rs_us_per_frame=2523.95 rs_over_c_median=1.005 rs_over_c_min=1.004

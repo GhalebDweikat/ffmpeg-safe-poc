@@ -523,11 +523,32 @@ static const struct Layout {
     { 3, { 0x22, 0x11, 0x22 } }, { 3, { 0x22, 0x21, 0x11 } }, { 3, { 0x22, 0x11, 0x21 } },
     { 3, { 0x14, 0x12, 0x12 } }, { 3, { 0x24, 0x11, 0x11 } }, { 3, { 0x22, 0x12, 0x11 } },
     { 3, { 0x22, 0x11, 0x12 } }, { 3, { 0x21, 0x11, 0x11 }, 1 }, { 3, { 0x12, 0x11, 0x11 }, 1 },
+    /* 39: more of four components (14 and 15 are the other two the C
+     * decoder knows): the fourth at half size as well; everything at
+     * double size, which is the same as 14; and two it does not know. */
+    { 4, { 0x22, 0x11, 0x11, 0x11 } }, { 4, { 0x22, 0x22, 0x22, 0x22 } },
+    { 4, { 0x21, 0x11, 0x11, 0x11 } }, { 4, { 0x11, 0x11, 0x11, 0x22 } },
 };
 /* Those of the table that are stretched (with some component ids at least). */
 static const uint8_t stretched[] = {
     10, 11, 12, 13, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
 };
+/* Those of four components, the known ones more often. */
+static const uint8_t four[] = { 14, 15, 39, 14, 15, 39, 40, 41, 42 };
+
+/* An Adobe segment. Its last byte says how the colours are coded: with
+ * four components 0 is CMYK and 2 is YCCK, which the decoder multiplies
+ * out when the picture is finished. */
+static void write_adobe(Buf *b, int transform)
+{
+    int at;
+
+    seg_start(b, 0xee, &at);
+    put_str(b, "Adobe");
+    put16(b, 100); put16(b, 0); put16(b, 0);
+    put(b, transform);
+    seg_end(b, at);
+}
 
 /* One scan: its header and data. comps lists component numbers. */
 static void write_scan(Buf *b, int w, int h, const struct Layout *lay, const uint8_t *ids,
@@ -1033,6 +1054,7 @@ typedef struct Pic {
     int bits;
     int plain;                  /* nothing unusual: benchmark */
     int rgb;                    /* plain pictures: component ids R, G, B */
+    int adobe;                  /* plain pictures: an Adobe segment with transform adobe - 1 */
     Style st;
     const Model *photo;         /* coefficients to code, instead of random ones */
     const uint8_t (*qt)[64];    /* and their two quantisation tables */
@@ -1092,15 +1114,15 @@ static void write_picture(Buf *b, const Pic *p)
     if (!plain) {
         for (int k = rnd(3) ? 0 : 1 + rnd(2); k > 0; k--)
             write_app(b);
-        if (rnd(16) == 0) {                     /* Adobe, mostly "no colour transform" */
-            seg_start(b, 0xee, &at);
-            put_str(b, "Adobe");
-            put16(b, 100); put16(b, 0); put16(b, 0);
-            put(b, rnd(4) ? 0 : rnd(3));
-            seg_end(b, at);
-        }
+        /* Adobe: mostly "no colour transform"; with four components, where
+         * it decides what is done with them, half of the pictures have one,
+         * mostly CMYK or YCCK. */
+        if (rnd(16) == 0 || (lay->n == 4 && rnd(2)))
+            write_adobe(b, lay->n == 4 ? (rnd(6) ? 2 * rnd(2) : rnd(4)) : rnd(4) ? 0 : rnd(3));
         if (rnd(6) == 0)
             write_com(b);
+    } else if (p->adobe) {
+        write_adobe(b, p->adobe - 1);
     }
 
     /* Tables: none (the decoder's own, from earlier packets), the
@@ -1170,6 +1192,10 @@ static void write_picture(Buf *b, const Pic *p)
     /* Scans: one with every component, or one per component, or (rarely)
      * something else. */
     scans_at = b->n;
+    /* An Adobe segment after the frame header: the pixel format is chosen
+     * by then, the colour step at the end of the picture is not. */
+    if (!plain && (lay->n == 4 ? rnd(6) == 0 : rnd(80) == 0))
+        write_adobe(b, rnd(6) ? 2 * rnd(2) : rnd(4));
     scans = progressive ? 99 : plain || lay->n == 1 ? 11 : rnd(12);
     switch (scans) {
     case 99:
@@ -1198,6 +1224,8 @@ static void write_picture(Buf *b, const Pic *p)
             write_scan(b, p->w, p->h, lay, ids, comps, 1, &p->st, rst_markers);
         break;
     }
+    if (!plain && lay->n == 4 && rnd(12) == 0)  /* or after the scans */
+        write_adobe(b, rnd(6) ? 2 * rnd(2) : rnd(4));
     if (plain || rnd(12))
         marker(b, 0xd9);
     seq.last_w = p->w;
@@ -1424,7 +1452,8 @@ static void gen(Buf *b, const Cfg *cfg)
     case 3: p.h = cfg->h + 1;                           break;
     }
     p.layout = rnd(8) == 0 ? rnd(sizeof(layouts) / sizeof(layouts[0])) :
-               rnd(4) == 0 ? stretched[rnd(sizeof(stretched))] : rnd(6);
+               rnd(4) == 0 ? stretched[rnd(sizeof(stretched))] :
+               rnd(5) == 0 ? four[rnd(sizeof(four))] : rnd(6);
     p.sof    = sofs[rnd(sizeof(sofs))];
     p.bits   = rnd(20) ? 8 : rnd(3) ? 12 : rnd(18);
     p.st.dc_only   = rnd(8) == 0;
@@ -1520,21 +1549,23 @@ static int photo_model(Model *m, const struct Layout *lay, int w, int h, const c
             return -1;
     }
     desc = av_pix_fmt_desc_get(frame->format);
-    if (!desc || frame->width < w || frame->height < h || lay->n > av_pix_fmt_count_planes(frame->format))
+    if (!desc || frame->width < w || frame->height < h || FFMIN(lay->n, 3) > av_pix_fmt_count_planes(frame->format))
         return -1;
 
     model_init(m, lay, w, h);
     for (int c = 0; c < m->nc; c++) {
-        int pw = c ? AV_CEIL_RSHIFT(w, desc->log2_chroma_w) : w;
-        int ph = c ? AV_CEIL_RSHIFT(h, desc->log2_chroma_h) : h;
+        /* A fourth component is the luma again. */
+        int sp = c == 3 ? 0 : c;
+        int pw = sp ? AV_CEIL_RSHIFT(w, desc->log2_chroma_w) : w;
+        int ph = sp ? AV_CEIL_RSHIFT(h, desc->log2_chroma_h) : h;
         for (int by = 0; by < m->bh[c]; by++)
             for (int bx = 0; bx < m->bw[c]; bx++) {
                 float in[8][8], tmp[8][8];
                 int16_t *blk = m->blk[c][by * m->bw[c] + bx];
                 for (int y = 0; y < 8; y++)
                     for (int x = 0; x < 8; x++)
-                        in[y][x] = frame->data[c][FFMIN(by * 8 + y, ph - 1) * frame->linesize[c] +
-                                                  FFMIN(bx * 8 + x, pw - 1)] - 128.0f;
+                        in[y][x] = frame->data[sp][FFMIN(by * 8 + y, ph - 1) * frame->linesize[sp] +
+                                                   FFMIN(bx * 8 + x, pw - 1)] - 128.0f;
                 for (int y = 0; y < 8; y++)
                     for (int u = 0; u < 8; u++) {
                         float sum = 0;
@@ -1609,6 +1640,27 @@ static AVPacket *synth(const char *kind, Cfg *cfg)
         p.layout = 26;
         p.sof    = 0xc2;
         p.rgb    = 1;
+    } else if (!strcmp(kind, "four-444")) {             /* four planes, nothing done to them */
+        p.layout = 14;
+    } else if (!strcmp(kind, "four-420")) {             /* 4:2:0 and a fourth plane at full size */
+        p.layout = 15;
+    } else if (!strcmp(kind, "cmyk")) {                 /* CMYK: multiplied out, planes exchanged */
+        p.layout = 14;
+        p.adobe  = 1;
+    } else if (!strcmp(kind, "ycck")) {                 /* YCCK: multiplied out */
+        p.layout = 14;
+        p.adobe  = 3;
+    } else if (!strcmp(kind, "ycck-420")) {             /* chroma stretched both ways first */
+        p.layout = 15;
+        p.adobe  = 3;
+    } else if (!strcmp(kind, "cmyk-half")) {            /* M, Y and K stretched both ways first */
+        p.layout = 39;
+        p.adobe  = 1;
+    } else if (!strcmp(kind, "prog-ycck-420")) {        /* progressive, from the photograph */
+        p.layout = 15;
+        p.adobe  = 3;
+        p.sof    = 0xc2;
+        clip     = "420-photo-1408x1152-q4.avi";
     } else {
         return NULL;
     }
@@ -1651,6 +1703,7 @@ const CodecOps ops_mjpeg = {
     .setup          = setup,
     .fixup          = fixup,
     .synth_kinds    = "gray 411 440 420-dc-only 444-dense prog-gray prog-420 prog-photo-420 prog-photo-444 "
-                      "stretch-h2 stretch-h3 stretch-h4-rgb stretch-v2 stretch-v3 prog-stretch-hv",
+                      "stretch-h2 stretch-h3 stretch-h4-rgb stretch-v2 stretch-v3 prog-stretch-hv "
+                      "four-444 four-420 cmyk ycck ycck-420 cmyk-half prog-ycck-420",
     .synth          = synth,
 };

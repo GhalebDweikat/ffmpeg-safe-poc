@@ -8,9 +8,10 @@
  * @file
  * Registers the Rust port of mjpegdec.c as the decoder "mjpeg_rs".
  *
- * The port replaces part of the C decoder: Huffman-coded sequential DCT
- * pictures of 8 bits in the common layouts. For everything else this
- * decoder calls FFmpeg's own ff_mjpeg_decode_frame().
+ * The port replaces part of the C decoder: Huffman-coded sequential and
+ * progressive DCT pictures of 8 bits with one, three or four components.
+ * For everything else this decoder calls FFmpeg's own
+ * ff_mjpeg_decode_frame().
  *
  * The two share one state. The private context of this decoder starts
  * with a real MJpegDecodeContext, set up by ff_mjpeg_decode_init(). For
@@ -104,7 +105,8 @@ typedef struct MjParams {
     int32_t hwaccel;
 } MjParams;
 
-enum { MJ_GRAY8, MJ_YUV444, MJ_YUV422, MJ_YUV420, MJ_YUV411, MJ_YUV440, MJ_GBRP };
+enum { MJ_GRAY8, MJ_YUV444, MJ_YUV422, MJ_YUV420, MJ_YUV411, MJ_YUV440, MJ_GBRP,
+       MJ_GBRAP, MJ_YUVA444, MJ_YUVA420 };
 
 typedef struct MjSof {
     int32_t width, height;
@@ -376,6 +378,10 @@ static int apply_sof(AVCodecContext *avctx, MjpegRsContext *c, const MjSof *sof,
         [MJ_YUV411] = { AV_PIX_FMT_YUVJ411P, AV_PIX_FMT_YUV411P },
         [MJ_YUV440] = { AV_PIX_FMT_YUVJ440P, AV_PIX_FMT_YUV440P },
         [MJ_GBRP]   = { AV_PIX_FMT_GBRP,     AV_PIX_FMT_GBRP    },
+        /* Four components: one format each, with or without "CS=ITU601". */
+        [MJ_GBRAP]   = { AV_PIX_FMT_GBRAP,    AV_PIX_FMT_GBRAP    },
+        [MJ_YUVA444] = { AV_PIX_FMT_YUVA444P, AV_PIX_FMT_YUVA444P },
+        [MJ_YUVA420] = { AV_PIX_FMT_YUVA420P, AV_PIX_FMT_YUVA420P },
     };
     MJpegDecodeContext *s = &c->m;
     int ret;
@@ -408,6 +414,12 @@ static int apply_sof(AVCodecContext *avctx, MjpegRsContext *c, const MjSof *sof,
         s->component_id[i] = sof->component_id[i];
         s->quant_index[i]  = sof->quant_index[i];
     }
+    if (   sof->nb_components == 4
+        && s->component_id[0] == 'C'
+        && s->component_id[1] == 'M'
+        && s->component_id[2] == 'Y'
+        && s->component_id[3] == 'K')
+        s->adobe_transform = 0;
 
     if (sof->size_change) {
         s->width  = sof->width;
@@ -498,10 +510,14 @@ static int describe_planes(const MJpegDecodeContext *s, MjPlane *planes)
     if (!desc || (desc->flags & AV_PIX_FMT_FLAG_HWACCEL))
         return AVERROR_BUG;
     nb = av_pix_fmt_count_planes(pic->format);
-    if (nb != 1 && nb != 3)
+    if (nb != 1 && nb != 3 && nb != 4)
         return AVERROR_BUG;
     if (s->width <= 0 || s->height <= 0 ||
         pic->width < s->width || pic->height < s->height)
+        return AVERROR_BUG;
+    /* The C decoder's colour step for CMYK and YCCK goes over the frame's
+     * size, everything else over the picture's. They are the same here. */
+    if (nb == 4 && (pic->width != s->width || pic->height != s->height))
         return AVERROR_BUG;
 
     for (int p = 0; p < nb; p++) {
@@ -613,7 +629,8 @@ static int mjpeg_rs_decode_frame(AVCodecContext *avctx, AVFrame *frame,
 
     /* The end of the picture: "eoi_parser" and "the_end" of the C decoder,
      * for the formats that get here (Rust has stretched the planes where
-     * the layout asks for it; nothing to flip). */
+     * the layout asks for it and multiplied out CMYK and YCCK; nothing to
+     * flip). */
     if ((ret = av_frame_ref(frame, s->picture_ptr)) < 0)
         return ret;
     *got_frame = 1;

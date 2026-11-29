@@ -1,0 +1,54 @@
+# The ten pictures of four components made by ImageMagick (scripts/codecs/mjpeg.sh, four()), each decoded
+# with FFmpeg's C decoder (-c:v mjpeg) and with the port (-c:v mjpeg_rs): frame layout, pixel format,
+# whether the two frame checksums (ffmpeg -f framemd5) are the same, and how the port's packets went
+# (FFSAFE_MJPEG_STATS; the first line of each pair is libavformat's probe, which decodes no frame).
+
+ycck-photo-444.jpg 524854 bytes; Adobe transform=2; SOF0 bits=8 1408x1152 comps=[(1, '11', 0), (2, '11', 1), (3, '11', 1), (4, '11', 0)] ; scans=1
+  format=yuva444p c=087b8574cbec27f783dec961d1c587ba rust=087b8574cbec27f783dec961d1c587ba SAME
+  rust_frames=0 rust_no_frame=1 delegated=0
+  rust_frames=1 rust_no_frame=0 delegated=0
+
+ycck-photo-420.jpg 328801 bytes; Adobe transform=2; SOF0 bits=8 1408x1152 comps=[(1, '22', 0), (2, '11', 1), (3, '11', 1), (4, '22', 0)] ; scans=1
+  format=yuva444p c=7f73e8b47cd16c81d0c18a056e579c83 rust=7f73e8b47cd16c81d0c18a056e579c83 SAME
+  rust_frames=0 rust_no_frame=1 delegated=0
+  rust_frames=1 rust_no_frame=0 delegated=0
+
+ycck-photo-k-half.jpg 236752 bytes; Adobe transform=2; SOF0 bits=8 1408x1152 comps=[(1, '22', 0), (2, '11', 1), (3, '11', 1), (4, '11', 0)] ; scans=1
+  format=yuva444p c=843ac43a56bbccf3802d52ec4d7593f5 rust=843ac43a56bbccf3802d52ec4d7593f5 SAME
+  rust_frames=0 rust_no_frame=1 delegated=0
+  rust_frames=1 rust_no_frame=0 delegated=0
+
+ycck-photo-prog.jpg 323318 bytes; Adobe transform=2; SOF2 bits=8 1408x1152 comps=[(1, '22', 0), (2, '11', 1), (3, '11', 1), (4, '22', 0)] ; scans=18
+  format=yuva444p c=7f73e8b47cd16c81d0c18a056e579c83 rust=7f73e8b47cd16c81d0c18a056e579c83 SAME
+  rust_frames=0 rust_no_frame=1 delegated=0
+  rust_frames=1 rust_no_frame=0 delegated=0
+
+cmyk-photo-444.jpg 524854 bytes; Adobe transform=0; SOF0 bits=8 1408x1152 comps=[(1, '11', 0), (2, '11', 1), (3, '11', 1), (4, '11', 0)] ; scans=1
+  format=gbrap c=b8c1790062bd22558aa073d6d887011b rust=b8c1790062bd22558aa073d6d887011b SAME
+  rust_frames=0 rust_no_frame=1 delegated=0
+  rust_frames=1 rust_no_frame=0 delegated=0
+
+seed-ycck-1.jpg 3622 bytes; Adobe transform=2; SOF0 bits=8 67x45 comps=[(1, '11', 0), (2, '11', 1), (3, '11', 1), (4, '11', 0)] ; scans=1
+  format=yuva444p c=a4ad5fcedf6af595a8748a6f9e9048d5 rust=a4ad5fcedf6af595a8748a6f9e9048d5 SAME
+  rust_frames=0 rust_no_frame=1 delegated=0
+  rust_frames=1 rust_no_frame=0 delegated=0
+
+seed-ycck-2.jpg 1315 bytes; Adobe transform=2; SOF0 bits=8 50x38 comps=[(1, '22', 0), (2, '11', 1), (3, '11', 1), (4, '11', 0)] ; scans=1
+  format=yuva444p c=762949ef92dfe3737aa801e61fbce41b rust=762949ef92dfe3737aa801e61fbce41b SAME
+  rust_frames=0 rust_no_frame=1 delegated=0
+  rust_frames=1 rust_no_frame=0 delegated=0
+
+seed-ycck-3.jpg 2058 bytes; Adobe transform=2; SOF2 bits=8 41x33 comps=[(1, '22', 0), (2, '11', 1), (3, '11', 1), (4, '22', 0)] ; scans=18
+  format=yuva444p c=07e2c1476156d288e6f2db00d8bd9968 rust=07e2c1476156d288e6f2db00d8bd9968 SAME
+  rust_frames=0 rust_no_frame=1 delegated=0
+  rust_frames=1 rust_no_frame=0 delegated=0
+
+seed-cmyk-4.jpg 1897 bytes; Adobe transform=0; SOF0 bits=8 36x28 comps=[(1, '11', 0), (2, '11', 1), (3, '11', 1), (4, '11', 0)] ; scans=1
+  format=gbrap c=ce75160e6ff5b334f6026b492ea6d92e rust=ce75160e6ff5b334f6026b492ea6d92e SAME
+  rust_frames=0 rust_no_frame=1 delegated=0
+  rust_frames=1 rust_no_frame=0 delegated=0
+
+seed-cmyk-5.jpg 1184 bytes; Adobe transform=0; SOF0 bits=8 44x30 comps=[(1, '22', 0), (2, '11', 1), (3, '11', 1), (4, '22', 0)] ; scans=1
+  format=gbrap c=fcad2b56b67d046ac823feee315b3aed rust=fcad2b56b67d046ac823feee315b3aed SAME
+  rust_frames=0 rust_no_frame=1 delegated=0
+  rust_frames=1 rust_no_frame=0 delegated=0

@@ -1,6 +1,6 @@
 # MJPEG (Motion JPEG), which also decodes .jpg files. The port takes
-# Huffman-coded sequential and progressive 8-bit pictures of one or three
-# components and hands everything else to FFmpeg's C decoder (see
+# Huffman-coded sequential and progressive 8-bit pictures of one, three or
+# four components and hands everything else to FFmpeg's C decoder (see
 # notes/mjpeg.md), so the tests below include
 # every FATE test that decodes JPEG data in any form: those that go through
 # mjpeg_rs, and those of the decoders that use mjpegdec.c in their own way
@@ -12,7 +12,7 @@ FATE_ENC="fate-vsynth1-mjpeg fate-vsynth2-mjpeg fate-vsynth3-mjpeg fate-vsynth_l
 FATE_SAMPLES="mjpeg/mjpeg_field_order.avi jpg/12bpp.jpg jpg/20242.jpg jpg/Landscape_5.jpg jpg/george-insect-rgb-baseline.jpg jpg/george-insect-rgb-progressive.jpg jpg/george-insect-rgb-xyb.jpg jpg/jpg-8930-1.jpg jpg/jpg-8930-2.jpg jpg/jpg-8930-3.jpg jpg/jpg-8930-4.jpg jpg/jpg-8930-5.jpg exif/image_small.jpg exif/embedded_small.mp3 exif/image_small.tiff cover_art/Californication_cover.wma cover_art/Owner-iTunes_9.0.3.15.m4a cover_art/cover_art.flac cover_art/luckynight_cover.ape cover_art/luckynight_cover.wv cover_art/ogg_vorbiscomment_cover.opus cover_art/wma_with_ID3_APIC_trimmed.wma cover_art/wma_with_metadata_library_object_tag_trimmed.wma avid/avid_ntsc_interlaced.avi avid/avidmeridianntsc.mov smjpeg/scenwin.mjpg id3v2/id3v2_priv.mp3 id3v2/invalid-tags.mp3 audio-reference/yo.raw-short.wav wav/200828-005.wav jpegls/128.jls jpegls/32.jls jpegls/4.jls jpegls/8.jls jpegls/ilv0_rst.jls jpegls/ilv1_rst.jls amv/MTV_high_res_320x240_sample_Penguin_Joke_MTV_from_WMV.amv thp/pikmin2-opening1-partial.thp sp5x/sp5x_problem.avi smv/clock.smv mxpeg/m1.mxg mjpegb/mjpegb_part.mov mjpegb/media100.mov lena.pnm"
 # Two seed files only: with the generated-stream processes that keeps a
 # fuzz run within the eight processes this port may use.
-FUZZ_SEEDS="seed-mix.avi seed-real.avi"
+FUZZ_SEEDS="seed-mix.avi seed-real3.avi"
 SYNTH_SIZE=1280x720
 SYNTH_FRAMES=12
 
@@ -26,12 +26,35 @@ join() { # output name, parts (clips of this codec, or sample paths)...
     : >"$list"
     for p in "$@"; do
         case "$p" in
-        seed-*) echo "file '$CLIPS/$CODEC/$p'" >>"$list" ;;
+        seed-*|ycck-*|cmyk-*) echo "file '$CLIPS/$CODEC/$p'" >>"$list" ;;
         *)      echo "file '$SAMPLES/$p'" >>"$list" ;;
         esac
     done
     enc "$out" -f concat -safe 0 -i "$list" -map 0:v:0 -c copy -tag:v MJPG
     rm -f "$list"
+}
+
+# A picture of four components, which FFmpeg's encoder cannot write: one
+# frame of the photograph, converted to CMYK and coded by ImageMagick
+# (libjpeg-turbo). ImageMagick always writes YCCK, with an Adobe segment
+# that says so (transform 2); for a name beginning with "cmyk" that byte is
+# set to 0 afterwards, so that the decoder takes the same four components
+# for CMYK (the colours are then wrong; the decoder's work is that for a
+# CMYK file).
+four() { # output name, size, convert arguments...
+    local out="$CLIPS/$CODEC/$1" size=$2 src=/tmp/ffsafe-four-$$.ppm at
+    shift 2
+    [ -s "$out" ] && return
+    $ff -f rawvideo -pix_fmt yuv420p -s 352x288 -i "$SRC/tests/data/vsynth2.yuv" \
+        -vf "scale=${size/x/:}" -frames:v 1 "$src" &&
+        convert "$src" -colorspace CMYK "$@" "$out" || { rm -f "$out"; echo "could not make $out"; }
+    rm -f "$src"
+    [ -s "$out" ] || return 0
+    case "$(basename "$out")" in
+    cmyk-*|seed-cmyk-*)
+        at=$(grep -abo Adobe "$out" | cut -d: -f1 | sed -n 1p)
+        printf '\0' | dd of="$out" bs=1 seek=$((at + 11)) conv=notrunc status=none ;;
+    esac
 }
 
 make_clips() {
@@ -62,6 +85,15 @@ make_clips() {
     real jpg/jpg-8930-1.jpg                 real-stretch-h2.jpg
     real jpg/jpg-8930-4.jpg                 real-stretch-rgb-h4.jpg
     real jpg/george-insect-rgb-xyb.jpg      real-stretch-rgb-hv.jpg
+    # Four components, from ImageMagick: YCCK with every component at full
+    # size (its default), with all but the first at half size (what its
+    # -sampling-factor 2x2 gives), with only the chroma at half size
+    # (libjpeg's own default for YCCK), progressive; and CMYK.
+    four ycck-photo-444.jpg      1408x1152 -quality 90
+    four ycck-photo-k-half.jpg   1408x1152 -quality 85 -sampling-factor 2x2
+    four ycck-photo-420.jpg      1408x1152 -quality 85 -sampling-factor 2x2,1x1,1x1,2x2
+    four ycck-photo-prog.jpg     1408x1152 -quality 85 -sampling-factor 2x2,1x1,1x1,2x2 -interlace Plane
+    four cmyk-photo-444.jpg      1408x1152 -quality 90
     # Delegated to the C decoder: these rows only have to be no slower.
     real jpg/12bpp.jpg                         delegated-12bpp.jpg
     real mjpeg/mjpeg_field_order.avi           delegated-two-fields.avi
@@ -77,9 +109,23 @@ make_clips() {
     enc seed-p7.avi -f lavfi -i "$ts=40x24"  -frames:v 3 -pix_fmt yuvj420p -c:v ljpeg
     # Supported and unsupported packets alternate, as do sizes and layouts.
     join seed-mix.avi seed-p1.avi seed-p5.avi seed-p2.avi seed-p3.avi seed-p7.avi seed-p4.avi seed-p6.avi mjpeg/mjpeg_field_order.avi
-    join seed-real.avi jpg/20242.jpg jpg/george-insect-rgb-progressive.jpg jpg/george-insect-rgb-baseline.jpg \
-        jpg/12bpp.jpg exif/image_small.jpg jpg/george-insect-rgb-xyb.jpg jpg/jpg-8930-1.jpg jpg/jpg-8930-2.jpg \
-        jpg/Landscape_5.jpg jpg/jpg-8930-3.jpg jpg/jpg-8930-4.jpg jpg/jpg-8930-5.jpg
+    # Small pictures of four components for the second seed file.
+    four seed-ycck-1.jpg 67x45 -quality 80 -sampling-factor 1x1
+    four seed-ycck-2.jpg 50x38 -quality 70 -sampling-factor 2x2
+    four seed-ycck-3.jpg 41x33 -quality 75 -sampling-factor 2x2,1x1,1x1,2x2 -interlace Plane
+    four seed-cmyk-4.jpg 36x28 -quality 85 -sampling-factor 1x1
+    four seed-cmyk-5.jpg 44x30 -quality 60 -sampling-factor 2x2,1x1,1x1,2x2
+    # The smallest picture comes first: the stream then has its size, and no
+    # later picture is "much lower than the stream" and taken for a field
+    # of an interlaced picture, which would send it to the C decoder. (In
+    # the seed file of milestones 1 to 3 the first picture was 538 rows
+    # high, and most cases began with two delegated packets for that
+    # reason.) The interlaced path has the two-field clip of seed-mix.
+    rm -f "$CLIPS/$CODEC/seed-real.avi" "$CLIPS/$CODEC/seed-real2.avi"
+    join seed-real3.avi seed-cmyk-4.jpg jpg/20242.jpg jpg/george-insect-rgb-progressive.jpg \
+        jpg/george-insect-rgb-baseline.jpg seed-ycck-1.jpg jpg/12bpp.jpg exif/image_small.jpg \
+        jpg/george-insect-rgb-xyb.jpg jpg/jpg-8930-1.jpg jpg/jpg-8930-2.jpg jpg/Landscape_5.jpg seed-ycck-2.jpg \
+        jpg/jpg-8930-3.jpg jpg/jpg-8930-4.jpg seed-ycck-3.jpg jpg/jpg-8930-5.jpg seed-cmyk-5.jpg
 }
 
 # Deliberately broken variants: "name|sed expression for mjpeg-core/src/*.rs".
@@ -109,4 +155,14 @@ MUTANTS=(
     "stretch: two-thirds rows taken as halves|s/let s1 = i \* u \/ (u + 1);/let s1 = i \/ 2;/"
     "stretch skipped when the picture has no end marker|s/^                stretch::stretch(planes, \&self.upscale.0, \&self.upscale.1);$//"
     "stretch: vertical flags of the frame header dropped|s/sof.upscale_v = up_v;/sof.upscale_v = [0; 4];/"
+    "cmyk: one colour left in the plane it was decoded into|s/\*d0 = ((g \* 257) >> 16) as u8;/*d0 = ((r * 257) >> 16) as u8;/"
+    "cmyk: scaled by 256 where C has 257|s/\*d1 = ((b \* 257) >> 16) as u8;/*d1 = ((b * 256) >> 16) as u8;/"
+    "ycck: luma not inverted|s/let r = (255 - i32::from(\*d0)) \* k;/let r = i32::from(*d0) * k;/"
+    "ycck: negative chroma rounded toward zero|s/\*d1 = (((g \* 257) >> 16) + 128) as u8;/*d1 = (((g * 257) \/ 65536) + 128) as u8;/"
+    "cmyk, ycck: fourth plane left as decoded|s/^            \*d3 = 255;$//"
+    "four components: the ids C, M, Y, K ignored|s/let adobe_transform = if names_cmyk(\&sof) { 0 } else { st.adobe_transform };/let adobe_transform = st.adobe_transform;/"
+    "colour step skipped when the picture has no end marker|s/^                self.colour_step(st, planes);$//"
+    "colour step: YCCK applied whatever the format|s/(PIX_YUVA444, 2) => cmyk::ycck(planes),/(_, 2) => cmyk::ycck(planes),/"
+    "four components: chroma of YCCK not stretched|s/if adobe_transform == 0 || adobe_transform == 2 {/if adobe_transform == 0 {/"
+    "four components: fourth plane expected at chroma size|s/let (pw, ph) = if i == 0 || i == 3 {/let (pw, ph) = if i == 0 {/"
 )

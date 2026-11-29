@@ -1,0 +1,43 @@
+# The first set of milestone 4 runs: the same library as the final set, with the second seed file in
+# its earlier order (seed-real2.avi: the same seventeen pictures, the 807x538 one first).
+# bash /proj/scripts/fuzz.sh mjpeg 600 10
+codec: mjpeg; processes: 12, 600s each
+no mismatches, no panics, no sanitizer reports
+clean runs: 12
+cases            14311360
+packets          64392209
+decoded          29441253
+rejected         34950956
+refused_configs  0
+mismatches       0
+panics           0
+
+# bash /proj/scripts/overflow.sh mjpeg 180 6
+== unit tests, debug build
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== library with overflow checks
+    Finished `release` profile [optimized] target(s) in 6.00s
+codec: mjpeg; processes: 8, 180s each
+no mismatches, no panics, no sanitizer reports
+clean runs: 8
+cases            3258496
+packets          14655750
+decoded          6823430
+rejected         7832320
+refused_configs  0
+mismatches       0
+panics           0
+
+# bash /proj/scripts/asan.sh mjpeg 180 6
+-rwxr-xr-x 1 root root 30715272 Nov 29 18:37 /build/harness/difffuzz-asan
+codec: mjpeg; processes: 8, 180s each
+no mismatches, no panics, no sanitizer reports
+clean runs: 8
+cases            1090240
+packets          4907671
+decoded          2234597
+rejected         2673074
+refused_configs  0
+mismatches       0
+panics           0

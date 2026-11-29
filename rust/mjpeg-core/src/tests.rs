@@ -601,8 +601,31 @@ fn pixel_formats() {
     assert_eq!(f([2, 1, 1, 0], [2, 1, 1, 0]), Some((PIX_YUV420, true, Z, Z)));
     assert_eq!(f([4, 1, 1, 0], ONE), Some((PIX_YUV411, true, Z, Z)));
     assert_eq!(f(ONE, [2, 1, 1, 0]), Some((PIX_YUV440, true, Z, Z)));
-    assert_eq!(f([1, 1, 1, 1], [1, 1, 1, 1]), None);
     assert_eq!(f([1, 1, 0, 0], [1, 1, 0, 0]), None);
+
+    // Four components: the Adobe transform decides (-1: no Adobe segment).
+    const ALL: [i32; 4] = [1; 4];
+    let four = |h: [i32; 4], v: [i32; 4], adobe: i32| super::pix_fmt(&h, &v, &[1, 2, 3, 4], adobe);
+    assert_eq!(four(ALL, ALL, -1), Some((PIX_YUVA444, true, Z, Z)));
+    assert_eq!(four(ALL, ALL, 1), Some((PIX_YUVA444, true, Z, Z)));
+    assert_eq!(four(ALL, ALL, 2), Some((PIX_YUVA444, true, Z, Z)));
+    assert_eq!(four(ALL, ALL, 0), Some((PIX_GBRAP, false, Z, Z)));
+    assert_eq!(four([2; 4], [2; 4], 0), Some((PIX_GBRAP, false, Z, Z)));
+    // The second and third at half size: 4:2:0 chroma, or stretched.
+    let half = [2, 1, 1, 2];
+    assert_eq!(four(half, half, -1), Some((PIX_YUVA420, true, Z, Z)));
+    assert_eq!(four(half, half, 1), Some((PIX_YUVA420, true, Z, Z)));
+    assert_eq!(four(half, half, 0), Some((PIX_GBRAP, false, [0, 1, 1, 0], [0, 1, 1, 0])));
+    assert_eq!(four(half, half, 2), Some((PIX_YUVA444, true, [0, 1, 1, 0], [0, 1, 1, 0])));
+    // The fourth at half size as well: that one is always stretched.
+    let half = [2, 1, 1, 1];
+    assert_eq!(four(half, half, -1), Some((PIX_YUVA420, true, [0, 0, 0, 1], [0, 0, 0, 1])));
+    assert_eq!(four(half, half, 0), Some((PIX_GBRAP, false, [0, 1, 1, 1], [0, 1, 1, 1])));
+    assert_eq!(four(half, half, 2), Some((PIX_YUVA444, true, [0, 1, 1, 1], [0, 1, 1, 1])));
+    // Layouts the C decoder does not know.
+    assert_eq!(four([2, 1, 1, 1], ALL, 0), None);
+    assert_eq!(four([1, 1, 1, 2], [1, 1, 1, 2], 0), None);
+
     assert_eq!(super::pix_fmt(&ONE, &ONE, &ids, 0), Some((PIX_GBRP, false, Z, Z)));
     let rgb = [i32::from(b'R'), i32::from(b'G'), i32::from(b'B'), 0];
     let g = |h: [i32; 4], v: [i32; 4]| super::pix_fmt(&h, &v, &rgb, -1);
@@ -758,6 +781,200 @@ fn stretched_layout_is_decoded() {
             }
         }
     }
+}
+
+/// The two colour loops on values small enough to work out by hand from
+/// the C code, and at the ends of the range.
+#[test]
+fn cmyk_by_hand() {
+    use crate::cmyk::{cmyk, ycck};
+    // One row of each plane, `stride` 6 for a width of 4; a second row so
+    // that the bytes between the rows (0x55) are seen to stay.
+    fn run(f: fn(&mut [Plane<'_>]), rows: [[u8; 4]; 4]) -> [[u8; 4]; 4] {
+        let mut data = [[0x55u8; 10]; 4];
+        for (d, r) in data.iter_mut().zip(&rows) {
+            d[..4].copy_from_slice(r);
+            d[6..].copy_from_slice(r);
+        }
+        {
+            let [a, b, c, d] = &mut data;
+            let mut planes = [
+                Plane { data: a, stride: 6, w: 4, h: 2 },
+                Plane { data: b, stride: 6, w: 4, h: 2 },
+                Plane { data: c, stride: 6, w: 4, h: 2 },
+                Plane { data: d, stride: 6, w: 4, h: 2 },
+            ];
+            f(&mut planes);
+        }
+        let mut out = [[0u8; 4]; 4];
+        for (o, d) in out.iter_mut().zip(&data) {
+            assert_eq!(d[..4], d[6..], "both rows");
+            assert_eq!(d[4..6], [0x55; 2]);
+            o.copy_from_slice(&d[..4]);
+        }
+        out
+    }
+    // x * k * 257 >> 16: 255 * 255 gives 254, not 255.
+    // C, M, Y land in planes 2, 0, 1.
+    let out = run(cmyk, [[255, 100, 128, 9], [255, 200, 130, 9], [255, 50, 132, 9], [255, 128, 124, 0]]);
+    assert_eq!(out, [[254, 100, 63, 0], [254, 25, 64, 0], [254, 50, 62, 0], [255; 4]]);
+    // Luma inverted and scaled; chroma mirrored around 128 and scaled,
+    // negative products rounded down.
+    let out = run(ycck, [[0, 128, 255, 9], [255, 130, 0, 9], [0, 132, 128, 9], [255, 124, 255, 0]]);
+    assert_eq!(out, [[254, 61, 0, 0], [1, 127, 255, 128], [255, 126, 128, 128], [255; 4]]);
+
+    // Planes that are not four of one size are left alone.
+    let mut a = [7u8; 4];
+    let mut b = [7u8; 3];
+    let mut planes = [Plane { data: &mut a, stride: 4, w: 4, h: 1 }, Plane { data: &mut b, stride: 3, w: 3, h: 1 }];
+    cmyk(&mut planes);
+    ycck(&mut planes);
+    assert_eq!((a, b), ([7; 4], [7; 3]));
+}
+
+/// Pictures of four components, 8x8, one block each with only a first
+/// coefficient: samples 128, 130, 132 and 124. What comes out depends on
+/// the component ids and on Adobe segments before and after the frame
+/// header.
+#[test]
+fn four_components() {
+    // Differences 0, +1, +2, -2 from the predictor 1024, times 16:
+    // "00" "1010", "010" "1" "1010", "011" "10" "1010", "011" "01" "1010".
+    let scan = [0x29, 0x69, 0xd4, 0xda];
+    let adobe = |transform: u8| segment(0xee, &[b'A', b'd', b'o', b'b', b'e', 0, 100, 0, 0, 0, 0, transform]);
+    let decode_with = |ids: [u8; 4], before: Option<u8>, after: Option<u8>, eoi: bool| {
+        let mut pkt = vec![0xff, SOI];
+        pkt.extend(dqt_segment(0, 16));
+        if let Some(t) = before {
+            pkt.extend(adobe(t));
+        }
+        let mut sof = vec![8, 0, 8, 0, 8, 4];
+        let mut sos = vec![4];
+        for id in ids {
+            sof.extend_from_slice(&[id, 0x11, 0]);
+            sos.extend_from_slice(&[id, 0x00]);
+        }
+        sos.extend_from_slice(&[0, 63, 0]);
+        pkt.extend(segment(SOF0, &sof));
+        if let Some(t) = after {
+            pkt.extend(adobe(t));
+        }
+        pkt.extend(segment(SOS, &sos));
+        pkt.extend_from_slice(&scan);
+        if eoi {
+            pkt.extend_from_slice(&[0xff, EOI]);
+        }
+
+        let mut dec = Decoder::new();
+        let mut st = fresh_state();
+        let mut sof = Sof::default();
+        assert_eq!(dec.begin(&pkt, &PAR, &mut st, &mut sof), Begin::NeedFrame);
+        assert_eq!((sof.width, sof.height, sof.nb_components), (8, 8, 4));
+        assert_eq!((sof.upscale_h, sof.upscale_v), ([0; 4], [0; 4]));
+        let stride = 11;
+        let mut data = [0; 4].map(|_: i32| vec![0x55u8; stride * 7 + 8]);
+        let f = {
+            let [a, b, c, d] = &mut data;
+            let mut planes = [
+                Plane { data: a, stride, w: 8, h: 8 },
+                Plane { data: b, stride, w: 8, h: 8 },
+                Plane { data: c, stride, w: 8, h: 8 },
+                Plane { data: d, stride, w: 8, h: 8 },
+            ];
+            dec.finish_portable(&pkt, &PAR, &mut st, &mut planes)
+        };
+        assert_eq!(f, Finish::Frame);
+        // Every plane is one value; the bytes between the rows are not
+        // touched.
+        let mut values = [0u8; 4];
+        for (v, d) in values.iter_mut().zip(&data) {
+            *v = d[0];
+            for y in 0..8 {
+                assert!(d[y * stride..y * stride + 8].iter().all(|&b| b == *v));
+                if y < 7 {
+                    assert!(d[y * stride + 8..(y + 1) * stride].iter().all(|&b| b == 0x55));
+                }
+            }
+        }
+        (sof.pix_fmt, sof.set_range, values, st.adobe_transform)
+    };
+    let decode = |ids: [u8; 4], before: Option<u8>, after: Option<u8>| decode_with(ids, before, after, true);
+    let plain = [128, 130, 132, 124];
+    // No Adobe segment: three planes and a fourth, as decoded.
+    assert_eq!(decode([1, 2, 3, 4], None, None), (PIX_YUVA444, 1, plain, -1));
+    // Adobe transform 0: CMYK, multiplied out, the colours in other planes.
+    assert_eq!(decode([1, 2, 3, 4], Some(0), None), (PIX_GBRAP, 0, [63, 64, 62, 255], 0));
+    // The ids C, M, Y, K mean the same, also against an Adobe segment.
+    assert_eq!(decode(*b"CMYK", None, None), (PIX_GBRAP, 0, [63, 64, 62, 255], 0));
+    assert_eq!(decode(*b"CMYK", Some(2), None), (PIX_GBRAP, 0, [63, 64, 62, 255], 0));
+    // Adobe transform 2: YCCK.
+    assert_eq!(decode([1, 2, 3, 4], Some(2), None), (PIX_YUVA444, 1, [61, 127, 126, 255], 2));
+    // Any other transform: as without.
+    assert_eq!(decode([1, 2, 3, 4], Some(1), None), (PIX_YUVA444, 1, plain, 1));
+    // The format is chosen at the frame header, the colour step by the
+    // transform in force at the end of the picture.
+    assert_eq!(decode([1, 2, 3, 4], None, Some(2)), (PIX_YUVA444, 1, [61, 127, 126, 255], 2));
+    assert_eq!(decode([1, 2, 3, 4], None, Some(0)), (PIX_YUVA444, 1, plain, 0));
+    assert_eq!(decode([1, 2, 3, 4], Some(0), Some(2)), (PIX_GBRAP, 0, plain, 2));
+    assert_eq!(decode(*b"CMYK", None, Some(1)), (PIX_GBRAP, 0, plain, 1));
+    // A picture without its end marker is output all the same, and gets
+    // the same colour step.
+    assert_eq!(decode_with(*b"CMYK", None, None, false), (PIX_GBRAP, 0, [63, 64, 62, 255], 0));
+    assert_eq!(decode_with([1, 2, 3, 4], Some(2), None, false), (PIX_YUVA444, 1, [61, 127, 126, 255], 2));
+}
+
+/// Four components with the second and third at half size and no Adobe
+/// segment: 4:2:0 planes and a fourth plane of the picture's size.
+#[test]
+fn four_components_420() {
+    let mut pkt = vec![0xff, SOI];
+    pkt.extend(dqt_segment(0, 16));
+    pkt.extend(segment(SOF0, &[8, 0, 16, 0, 16, 4, 1, 0x22, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x22, 0]));
+    pkt.extend(segment(SOS, &[4, 1, 0x00, 2, 0x00, 3, 0x00, 4, 0x00, 0, 63, 0]));
+    // One unit of ten blocks (4, 1, 1, 4), each "no DC difference" and
+    // "end of block"; the last byte filled with ones.
+    pkt.extend_from_slice(&[0x28, 0xa2, 0x8a, 0x28, 0xa2, 0x8a, 0x28, 0xaf]);
+    pkt.extend_from_slice(&[0xff, EOI]);
+
+    let mut dec = Decoder::new();
+    let mut st = fresh_state();
+    let mut sof = Sof::default();
+    assert_eq!(dec.begin(&pkt, &PAR, &mut st, &mut sof), Begin::NeedFrame);
+    assert_eq!((sof.width, sof.height, sof.pix_fmt, sof.set_range), (16, 16, PIX_YUVA420, 1));
+    assert_eq!((sof.upscale_h, sof.upscale_v), ([0; 4], [0; 4]));
+    let sizes = [16usize, 8, 8, 16];
+    let mut data = sizes.map(|n| vec![0x55u8; (n + 3) * (n - 1) + n]);
+    let f = {
+        let [a, b, c, d] = &mut data;
+        let mut planes = [
+            Plane { data: a, stride: 19, w: 16, h: 16 },
+            Plane { data: b, stride: 11, w: 8, h: 8 },
+            Plane { data: c, stride: 11, w: 8, h: 8 },
+            Plane { data: d, stride: 19, w: 16, h: 16 },
+        ];
+        dec.finish_portable(&pkt, &PAR, &mut st, &mut planes)
+    };
+    assert_eq!(f, Finish::Frame);
+    for (d, n) in data.iter().zip(sizes) {
+        for y in 0..n {
+            assert!(d[y * (n + 3)..y * (n + 3) + n].iter().all(|&b| b == 128));
+            if y < n - 1 {
+                assert!(d[y * (n + 3) + n..(y + 1) * (n + 3)].iter().all(|&b| b == 0x55));
+            }
+        }
+    }
+    // The planes of another format are refused.
+    let mut st = fresh_state();
+    assert_eq!(dec.begin(&pkt, &PAR, &mut st, &mut sof), Begin::NeedFrame);
+    let mut data = [0; 4].map(|_: i32| vec![0u8; 19 * 15 + 16]);
+    let [a, b, c, d] = &mut data;
+    let mut planes = [
+        Plane { data: a, stride: 19, w: 16, h: 16 },
+        Plane { data: b, stride: 19, w: 16, h: 16 },
+        Plane { data: c, stride: 19, w: 16, h: 16 },
+        Plane { data: d, stride: 19, w: 16, h: 16 },
+    ];
+    assert_eq!(dec.finish_portable(&pkt, &PAR, &mut st, &mut planes), Finish::Bug);
 }
 
 /// A block whose last coefficient is coded with the longest code of the

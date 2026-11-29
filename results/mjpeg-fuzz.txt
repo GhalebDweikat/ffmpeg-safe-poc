@@ -1,10 +1,10 @@
 codec: mjpeg; processes: 12, 600s each
 no mismatches, no panics, no sanitizer reports
 clean runs: 12
-cases            12636544
-packets          56876192
-decoded          27044903
-rejected         29831289
+cases            13882688
+packets          62464931
+decoded          28737366
+rejected         33727565
 refused_configs  0
 mismatches       0
 panics           0

@@ -1,26 +1,36 @@
 mutant                               unit tests  FATE real sample  FATE encoder tests  differential fuzz (10 s)
-data end noticed one macroblock early missed      missed            missed              caught: MISMATCH case=10 
+data end noticed one macroblock early missed      missed            missed              caught: MISMATCH case=5 
 DC predictor reset to a wrong value  caught      caught            caught              caught: MISMATCH case=1 
-zero run past the block end refused  missed      missed            missed              caught: MISMATCH case=7 
-DC-only shortcut ignores the IDCT form caught      missed            missed              caught: MISMATCH case=1301 
-0xFF 0x01 taken for a stuffed byte   caught      missed            missed              caught: MISMATCH case=1009 
-AVX2 IDCT: one constant wrong        missed      caught            caught              caught: MISMATCH case=4 
-new Huffman tables not passed on to C caught      missed            missed              caught: MISMATCH case=1 
-first-picture flag left set for C    caught      missed            missed              caught: MISMATCH case=7 
-picture begun earlier not left to C  caught      missed            missed              caught: MISMATCH case=27 
-progressive: correction bit with the wrong sign missed      caught            missed              caught: MISMATCH case=6 
-progressive: end-of-band run one too long missed      caught            missed              caught: MISMATCH case=7 
-progressive: refinement looks past the block's recorded end missed      missed            missed              caught: MISMATCH case=7 
-progressive: first coefficient clipped missed      missed            missed              caught: MISMATCH case=24 
+zero run past the block end refused  missed      missed            missed              caught: MISMATCH case=26 
+DC-only shortcut ignores the IDCT form caught      missed            missed              caught: MISMATCH case=1321 
+0xFF 0x01 taken for a stuffed byte   caught      missed            missed              caught: MISMATCH case=2399 
+AVX2 IDCT: one constant wrong        missed      caught            caught              caught: MISMATCH case=9 
+new Huffman tables not passed on to C caught      missed            missed              caught: MISMATCH case=2 
+first-picture flag left set for C    caught      missed            missed              caught: MISMATCH case=78 
+picture begun earlier not left to C  caught      missed            missed              caught: MISMATCH case=1 
+progressive: correction bit with the wrong sign missed      caught            missed              caught: MISMATCH case=2 
+progressive: end-of-band run one too long missed      caught            missed              caught: MISMATCH case=2 
+progressive: refinement looks past the block's recorded end missed      missed            missed              caught: MISMATCH case=27 
+progressive: first coefficient clipped missed      missed            missed              caught: MISMATCH case=111 
 progressive picture left open not given to C caught      missed            missed              caught: 
-stretch: one row too few widened before heightening caught      caught            missed              caught: MISMATCH case=90 
-stretch: half-width row ends on the wrong sample caught      missed            missed              caught: MISMATCH case=7 
-stretch: thirds rounded down         missed      caught            missed              caught: MISMATCH case=24 
-stretch: quarter-width samples rounded to nearest caught      caught            missed              caught: MISMATCH case=275 
-stretch: last row averaged where C copies it caught      missed            missed              caught: MISMATCH case=4 
-stretch: two-thirds rows taken as halves caught      missed            missed              caught: MISMATCH case=112 
-stretch skipped when the picture has no end marker missed      missed            missed              caught: MISMATCH case=24 
-stretch: vertical flags of the frame header dropped missed      caught            missed              caught: MISMATCH case=4 
+stretch: one row too few widened before heightening caught      caught            missed              caught: MISMATCH case=2 
+stretch: half-width row ends on the wrong sample caught      missed            missed              caught: MISMATCH case=5 
+stretch: thirds rounded down         missed      caught            missed              caught: MISMATCH case=37 
+stretch: quarter-width samples rounded to nearest caught      caught            missed              caught: MISMATCH case=91 
+stretch: last row averaged where C copies it caught      missed            missed              caught: MISMATCH case=9 
+stretch: two-thirds rows taken as halves caught      missed            missed              caught: MISMATCH case=83 
+stretch skipped when the picture has no end marker missed      missed            missed              caught: MISMATCH case=3 
+stretch: vertical flags of the frame header dropped missed      caught            missed              caught: MISMATCH case=2 
+cmyk: one colour left in the plane it was decoded into caught      missed            missed              caught: MISMATCH case=9 
+cmyk: scaled by 256 where C has 257  caught      missed            missed              caught: MISMATCH case=11 
+ycck: luma not inverted              caught      missed            missed              caught: MISMATCH case=17 
+ycck: negative chroma rounded toward zero caught      missed            missed              caught: MISMATCH case=17 
+cmyk, ycck: fourth plane left as decoded caught      missed            missed              caught: MISMATCH case=9 
+four components: the ids C, M, Y, K ignored caught      missed            missed              caught: MISMATCH case=11 
+colour step skipped when the picture has no end marker missed      missed            missed              caught: MISMATCH case=17 
+colour step: YCCK applied whatever the format caught      missed            missed              caught: MISMATCH case=2 
+four components: chroma of YCCK not stretched caught      missed            missed              caught: MISMATCH case=17 
+four components: fourth plane expected at chroma size missed      missed            missed              caught: MISMATCH case=12 
 -- good library restored; FATE again:
 PASS fate-jpg-12bpp
 PASS fate-jpg-jfif
@@ -107,3 +117,41 @@ PASS fate-seek-lavf-jpg
 PASS fate-seek-vsynth_lena-mjpeg
 PASS fate-seek-vsynth_lena-ljpeg
 PASS fate-seek-vsynth_lena-jpegls
+
+# The unit-test column again, after two unit tests were added for the two milestone 4 variants it had
+# missed (a picture without its end marker; 4:2:0 planes with a fourth plane). Only the unit tests were
+# run: each variant applied to a copy of the crate, cargo test --release -p mjpeg-core. The other three
+# columns above are from the full run, made before the two tests existed; the library is the same.
+# variant, unit tests, failing tests
+data end noticed one macroblock early | missed | 
+DC predictor reset to a wrong value | caught | four_components four_components_420 grey_picture_and_state progressive_matches_sequential stretched_layout_is_decoded truncated_scan_still_gives_a_picture
+zero run past the block end refused | missed | 
+DC-only shortcut ignores the IDCT form | caught | dc_only_shortcut_matches_idct
+0xFF 0x01 taken for a stuffed byte | caught | unescape_cases
+AVX2 IDCT: one constant wrong | missed | 
+new Huffman tables not passed on to C | caught | tables_only_packet_updates_the_state
+first-picture flag left set for C | caught | grey_picture_and_state
+picture begun earlier not left to C | caught | what_is_delegated
+progressive: correction bit with the wrong sign | missed | 
+progressive: end-of-band run one too long | missed | 
+progressive: refinement looks past the block's recorded end | missed | 
+progressive: first coefficient clipped | missed | 
+progressive picture left open not given to C | caught | progressive_left_open_and_skip
+stretch: one row too few widened before heightening | caught | stretch_by_hand
+stretch: half-width row ends on the wrong sample | caught | stretch_by_hand widen_fast_matches_plain
+stretch: thirds rounded down | missed | 
+stretch: quarter-width samples rounded to nearest | caught | widen_fast_matches_plain
+stretch: last row averaged where C copies it | caught | stretch_by_hand
+stretch: two-thirds rows taken as halves | caught | stretch_by_hand
+stretch skipped when the picture has no end marker | missed | 
+stretch: vertical flags of the frame header dropped | missed | 
+cmyk: one colour left in the plane it was decoded into | caught | cmyk_by_hand four_components
+cmyk: scaled by 256 where C has 257 | caught | cmyk_by_hand four_components
+ycck: luma not inverted | caught | cmyk_by_hand four_components
+ycck: negative chroma rounded toward zero | caught | cmyk_by_hand four_components
+cmyk, ycck: fourth plane left as decoded | caught | cmyk_by_hand four_components
+four components: the ids C, M, Y, K ignored | caught | four_components
+colour step skipped when the picture has no end marker | caught | four_components
+colour step: YCCK applied whatever the format | caught | four_components
+four components: chroma of YCCK not stretched | caught | pixel_formats
+four components: fourth plane expected at chroma size | caught | four_components_420

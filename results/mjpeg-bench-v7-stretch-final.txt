@@ -1,0 +1,40 @@
+input                  size      frames   C us/frame  Rust us/frame   Rust/C    (min)
+path:gray              1280x720      12      1251.37        1228.50    0.982    0.974
+path:411               1280x720      12      1908.83        1873.72    0.982    0.979
+path:440               1280x720      12      2555.71        2512.27    0.983    0.983
+path:420-dc-only       1280x720      12       681.46         357.66    0.525    0.522
+path:444-dense         1280x720      12     16884.24       15084.51    0.893    0.891
+path:prog-gray         1280x720      12      2521.81        2510.26    0.995    0.995
+path:prog-420          1280x720      12      3502.85        3486.52    0.995    0.979
+path:prog-photo-420    1280x720      12      2074.51        2063.83    0.995    0.996
+path:prog-photo-444    1280x720      12      3991.16        3924.73    0.983    0.982
+path:stretch-h2        1280x720      12      1809.33        1579.74    0.873    0.866
+path:stretch-h3        1280x720      12      4104.38        4117.44    1.003    0.986
+path:stretch-h4-rgb    1280x720      12      3404.28        2294.24    0.674    0.671
+path:stretch-v2        1280x720      12      1709.42        1595.97    0.934    0.933
+path:stretch-v3        1280x720      12      1865.18        1694.37    0.908    0.917
+path:prog-stretch-hv   1280x720      12      5298.28        4988.19    0.941    0.950
+420-mandelbrot-720p-q2 1280x720      24      1346.93        1229.51    0.913    0.912
+420-mpeg-range-720p-q4 1280x720      16      1229.37        1196.55    0.973    0.975
+420-photo-1408x1152-q4 1408x1152     16      2009.71        1957.96    0.974    0.965
+420-testsrc2-1080p-q12 1920x1080     12      1659.49        1030.57    0.621    0.605
+420-testsrc2-720p-q3   1280x720      24      1026.33         732.89    0.714    0.711
+422-mandelbrot-720p-q6 1280x720      24      1394.85        1072.15    0.769    0.758
+422-testsrc2-720p-q3   1280x720      24      1289.97         892.79    0.692    0.691
+444-photo-1408x1152-q2 1408x1152     12      4057.70        4025.06    0.992    0.983
+444-testsrc2-720p-q3   1280x720      24      1858.53        1317.78    0.709    0.706
+delegated-12bpp        999x749        1      2953.31        2972.95    1.007    1.003
+delegated-two-fields   468x312        3      1415.05        1405.13    0.993    1.005
+real-exif-landscape    200x300        1       159.90         155.57    0.973    0.972
+real-jfif-photo        807x538        1      1250.59        1167.19    0.933    0.949
+real-rgb-baseline      64x43          1        24.12          22.77    0.944    0.940
+real-rgb-progressive   64x43          1        52.34          48.49    0.926    0.906
+real-stretch-h2        64x64          1        18.59          15.95    0.858    0.866
+real-stretch-rgb-h4    64x64          1        59.14          50.52    0.854    0.855
+real-stretch-rgb-hv    64x43          1        25.23          26.41    1.047    1.008
+
+# The highest row above is one 64x43 picture of 25 us a frame. Timed again on its own with 301 passes
+# (taskset -c 6 bench mjpeg real-stretch-rgb-hv.jpg 301), three times:
+#   c_us_per_frame=25.03 rs_us_per_frame=25.40 rs_over_c_median=1.015 rs_over_c_min=0.968
+#   c_us_per_frame=25.27 rs_us_per_frame=25.45 rs_over_c_median=1.007 rs_over_c_min=0.966
+#   c_us_per_frame=25.17 rs_us_per_frame=25.34 rs_over_c_median=1.007 rs_over_c_min=0.960

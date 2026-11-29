@@ -1,8 +1,9 @@
 //! Safe Rust port of part of FFmpeg's MJPEG decoder (`libavcodec/mjpegdec.c`,
 //! `mjpegdec_common.c`): Huffman-coded sequential and progressive DCT
-//! pictures of 8 bits (SOF0, SOF1, SOF2) with one or three components,
-//! including the layouts whose planes the C decoder stretches after
-//! decoding. Everything else in that file is
+//! pictures of 8 bits (SOF0, SOF1, SOF2) with one, three or four
+//! components, including the layouts whose planes the C decoder stretches
+//! after decoding and the colour step it applies to CMYK and YCCK pictures.
+//! Everything else in that file is
 //! left to the C decoder: [`Decoder::begin`] looks at a whole packet first
 //! and says "delegate" unless every marker in it, in the decoder state it
 //! arrives in, is something this port reproduces exactly.
@@ -16,6 +17,7 @@
 
 #![forbid(unsafe_code)]
 
+mod cmyk;
 pub mod huff;
 pub mod idct;
 mod prog;
@@ -153,6 +155,12 @@ pub const PIX_YUV420: i32 = 3;
 pub const PIX_YUV411: i32 = 4;
 pub const PIX_YUV440: i32 = 5;
 pub const PIX_GBRP: i32 = 6;
+/// Four planes of the picture's size; the components are decoded into them
+/// in order.
+pub const PIX_GBRAP: i32 = 7;
+pub const PIX_YUVA444: i32 = 8;
+/// As `PIX_YUV420` with a fourth plane of the picture's size.
+pub const PIX_YUVA420: i32 = 9;
 
 /// A frame header this port accepts: what `ff_mjpeg_decode_sof` would
 /// conclude from it. The shim acts on it (dimensions, pixel format, frame
@@ -260,6 +268,8 @@ pub struct Decoder {
     /// How the picture being decoded is stretched when it is finished
     /// (`upscale_h`, `upscale_v` of its frame header).
     upscale: ([u8; 4], [u8; 4]),
+    /// Its `PIX_*` format.
+    pix_fmt: i32,
 }
 
 /// `GetByteContext` with the unchecked readers: bytes after the end of the
@@ -579,10 +589,9 @@ fn app(st: &mut State, par: &Params, info: &mut Info, g: &mut Bytes<'_>, code: u
 }
 
 /// The pixel format `ff_mjpeg_decode_sof` chooses for 8-bit, non-lossless
-/// pictures of one or three components, whether it sets the colour range,
-/// and how it stretches each plane after decoding (`upscale_h`,
-/// `upscale_v`). `None` for every layout it refuses and for those of two
-/// or four components.
+/// pictures, whether it sets the colour range, and how it stretches each
+/// plane after decoding (`upscale_h`, `upscale_v`). `None` for every layout
+/// it refuses (all those of two components among them).
 #[allow(clippy::type_complexity)]
 fn pix_fmt(h: &[i32; 4], v: &[i32; 4], ids: &[i32; 4], adobe_transform: i32) -> Option<(i32, bool, [u8; 4], [u8; 4])> {
     let n = |x: i32| (x as u32) & 0xf;
@@ -621,6 +630,30 @@ fn pix_fmt(h: &[i32; 4], v: &[i32; 4], ids: &[i32; 4], adobe_transform: i32) -> 
     let rgb_or_yuv444 = if adobe_transform == 0 || is_rgb { (PIX_GBRP, false) } else { (PIX_YUV444, true) };
     let (fmt, set_range) = match id {
         0x1111_1100 => rgb_or_yuv444,
+        // Four components. With Adobe transform 0 they are taken as they
+        // are (C, M, Y, K); otherwise as Y, Cb, Cr and a fourth plane.
+        0x1111_1111 => {
+            if adobe_transform == 0 {
+                (PIX_GBRAP, false)
+            } else {
+                (PIX_YUVA444, true)
+            }
+        }
+        // The second and third at half size in both directions: stretched
+        // to full size for transforms 0 and 2, left as 4:2:0 chroma for any
+        // other. (A fourth component at half size is always stretched: the
+        // loop above has set its flags.)
+        0x2211_1122 | 0x2211_1111 => {
+            if adobe_transform == 0 || adobe_transform == 2 {
+                (up_h[1], up_h[2]) = (1, 1);
+                (up_v[1], up_v[2]) = (1, 1);
+            }
+            match adobe_transform {
+                0 => (PIX_GBRAP, false),
+                2 => (PIX_YUVA444, true),
+                _ => (PIX_YUVA420, true),
+            }
+        }
         0x1141_2100 if is_rgb => {
             (up_h[0], up_h[1], up_h[2]) = (4, 0, 1);
             (PIX_GBRP, false)
@@ -675,11 +708,17 @@ fn pix_fmt(h: &[i32; 4], v: &[i32; 4], ids: &[i32; 4], adobe_transform: i32) -> 
 pub fn chroma_shift(pix_fmt: i32) -> (u32, u32) {
     match pix_fmt {
         PIX_YUV422 => (1, 0),
-        PIX_YUV420 => (1, 1),
+        PIX_YUV420 | PIX_YUVA420 => (1, 1),
         PIX_YUV411 => (2, 0),
         PIX_YUV440 => (0, 1),
         _ => (0, 0),
     }
+}
+
+/// Four components with the ids 'C', 'M', 'Y', 'K': the C decoder then
+/// sets the Adobe transform to 0, whatever an Adobe segment said before.
+fn names_cmyk(sof: &Sof) -> bool {
+    sof.nb_components == 4 && sof.component_id == [b'C', b'M', b'Y', b'K'].map(i32::from)
 }
 
 /// The first part of `ff_mjpeg_decode_sof`, up to the point where it
@@ -751,7 +790,8 @@ fn parse_sof(st: &State, pkt_len: usize, g: &mut Bytes<'_>, profile: i32) -> Opt
     // format: the new ones, and beyond them those of earlier headers.
     let mut ids = st.component_id;
     ids[..nb as usize].copy_from_slice(&sof.component_id[..nb as usize]);
-    let (fmt, set_range, up_h, up_v) = pix_fmt(&sof.h_count, &sof.v_count, &ids, st.adobe_transform)?;
+    let adobe_transform = if names_cmyk(&sof) { 0 } else { st.adobe_transform };
+    let (fmt, set_range, up_h, up_v) = pix_fmt(&sof.h_count, &sof.v_count, &ids, adobe_transform)?;
     sof.pix_fmt = fmt;
     sof.set_range = i32::from(set_range);
     sof.upscale_h = up_h;
@@ -775,6 +815,9 @@ fn apply_sof(st: &mut State, sof: &Sof) {
     for i in 0..sof.nb_components as usize {
         st.component_id[i] = sof.component_id[i];
         st.quant_index[i] = sof.quant_index[i];
+    }
+    if names_cmyk(sof) {
+        st.adobe_transform = 0;
     }
     if sof.size_change != 0 {
         st.width = sof.width;
@@ -911,6 +954,19 @@ impl Decoder {
         }
     }
 
+    /// The last step for a picture of four components that is output, after
+    /// the stretching: CMYK and YCCK are multiplied out (`cmyk.rs`). The
+    /// format is the one chosen at the frame header; the transform is the
+    /// one in force now, which an Adobe segment after the frame header may
+    /// have changed.
+    fn colour_step(&self, st: &State, planes: &mut [Plane<'_>]) {
+        match (self.pix_fmt, st.adobe_transform) {
+            (PIX_GBRAP, 0) => cmyk::cmyk(planes),
+            (PIX_YUVA444, 2) => cmyk::ycck(planes),
+            _ => {}
+        }
+    }
+
     /// The loop of `ff_mjpeg_decode_frame_from_buf` from position `start`.
     #[inline(always)]
     #[allow(clippy::too_many_arguments)]
@@ -1006,6 +1062,7 @@ impl Decoder {
                     if st.got_picture != 0 {
                         if mode == Mode::Decode {
                             stretch::stretch(planes, &self.upscale.0, &self.upscale.1);
+                            self.colour_step(st, planes);
                         }
                         st.got_picture = 0;
                         return Stop::Done { err: 0, got_frame: true };
@@ -1084,6 +1141,7 @@ impl Decoder {
             if mode == Mode::Decode {
                 self.end_picture(st, par, planes, put);
                 stretch::stretch(planes, &self.upscale.0, &self.upscale.1);
+                self.colour_step(st, planes);
             }
             st.cur_scan = 0;
             st.got_picture = 0;
@@ -1155,12 +1213,18 @@ impl Decoder {
         // The planes must be those of the header's format and size.
         let (hs, vs) = chroma_shift(p.sof.pix_fmt);
         let (w, h) = (p.sof.width as usize, p.sof.height as usize);
-        let nb_planes = if p.sof.pix_fmt == PIX_GRAY8 { 1 } else { 3 };
+        let nb_planes = match p.sof.pix_fmt {
+            PIX_GRAY8 => 1,
+            PIX_GBRAP | PIX_YUVA444 | PIX_YUVA420 => 4,
+            _ => 3,
+        };
         if planes.len() != nb_planes {
             return Finish::Bug;
         }
         for (i, pl) in planes.iter().enumerate() {
-            let (pw, ph) = if i == 0 || p.sof.pix_fmt == PIX_GBRP {
+            // (No chroma shift for the formats whose planes are all of the
+            // picture's size.)
+            let (pw, ph) = if i == 0 || i == 3 {
                 (w, h)
             } else {
                 ((w + (1 << hs) - 1) >> hs, (h + (1 << vs) - 1) >> vs)
@@ -1179,6 +1243,7 @@ impl Decoder {
             self.store.alloc(&p.sof);
         }
         self.upscale = (p.sof.upscale_h, p.sof.upscale_v);
+        self.pix_fmt = p.sof.pix_fmt;
         match self.walk(st, par, pkt, p.resume, Mode::Decode, planes, &put) {
             Stop::Done { got_frame: true, .. } => Finish::Frame,
             Stop::Done { err, .. } => Finish::Error(err),
