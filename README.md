@@ -41,7 +41,7 @@ The first port (Apple RPZA) established the loop. Three more were done to see wh
 | `prores` | 31 of 31 | 90 million | 2.6 million | 0.56 to 0.93 | 0.43 to 0.93 |
 | `flac` | 36 of 36 | 151 million | 17.8 million | 0.42 to 0.92 | 0.52 to 0.88 |
 | `tta` | 8 of 8 | 52 million | 1.1 million | 0.40 to 0.83 | 0.40 to 1.05 |
-| `mjpeg` (baseline and progressive in Rust, other modes handed to C) | 85 of 85 | 63 million | 3.4 million | 0.64 to 0.97 | 0.54 to 1.02 |
+| `mjpeg` (baseline and progressive in Rust, other modes handed to C) | 85 of 85 | 57 million | 4.0 million | 0.62 to 1.05 | 0.53 to 1.00 |
 
 Every fuzz and sanitizer run in the table ended with no mismatch and no panic. The C side always has FFmpeg's x86 assembly enabled (except in the sanitizer build, which has none), and both decoders run with one thread. Run-to-run variation is up to about 10%, so ratios between 0.9 and 1.1 are parity, not a win or a loss.
 
@@ -88,7 +88,7 @@ The ports are only given the visible samples. Where the C decoder writes outside
 | `prores` | pass | 0.74 to 3.02 | 2 | 0.56 to 0.93 |
 | `flac` | 13 of 36 | 1.13 to 3.39 | 3 | 0.42 to 0.92 |
 | `tta` | pass | 1.03 to 1.46 | 4 | 0.40 to 0.83 |
-| `mjpeg` | pass | 1.13 to 1.30 | 4 | 0.64 to 0.97 |
+| `mjpeg` | pass | 1.13 to 1.30 | 6 | 0.62 to 1.05 |
 
 The straight-port numbers of the last ten were measured while other builds were running on the machine; the final numbers of all of them were measured on an idle one.
 
@@ -108,10 +108,10 @@ Eight of the fifteen decoders have x86 assembly in FFmpeg for their inner loop. 
 
 `mjpegdec.c` is a family of decoders in one 3,100-line file: baseline, progressive, lossless, JPEG-LS, 12-bit, CMYK, interlaced fields, several vendors' quirks. Porting all of it in one step was not realistic, so this port answers a different question: can a decoder be replaced a part at a time and still be exact?
 
-- `mjpeg_rs` decodes a packet in Rust only if everything in it is something the port reproduces: 8-bit baseline, extended and progressive pictures with one or three components in the common layouts, with restart markers, any scan order, and damage. Every other packet goes, untouched, to FFmpeg's own C decoder.
+- `mjpeg_rs` decodes a packet in Rust only if everything in it is something the port reproduces: 8-bit baseline, extended and progressive pictures with one or three components in every layout FFmpeg accepts for them (including the ones where a colour component is coded smaller than its plane and FFmpeg stretches the plane afterwards), with restart markers, any scan order, and damage. Every other packet goes, untouched, to FFmpeg's own C decoder.
 - There is one decoder state, not two. The Rust side keeps none between packets: the shim copies the fields it needs from FFmpeg's C context before a packet and writes the results back, so whichever side decodes the next packet sees what a single C decoder would have seen. Sequences that alternate between the two sides, with and without tables, are what the fuzzer generates.
-- Of the 24 real JPEG files in FFmpeg's test suite that reach this decoder, 15 decode in Rust and 9 in C (12-bit, unusual subsamplings, two-field video, Avid). Of FFmpeg's 85 tests that involve JPEG data, 35 decode their frames in Rust, 14 in C, and the rest only copy packets or use the decoders that call `mjpegdec.c` directly, which this port does not touch.
-- Baseline is 0.64 to 0.97 of FFmpeg's time on clips, with an AVX2 inverse DCT. Progressive is at parity (0.97 to 1.01), not ahead. Packets handed to C cost nothing measurable (1.00).
+- Of the 24 real JPEG files in FFmpeg's test suite that reach this decoder, 21 decode in Rust and 3 in C (12-bit, two-field video, Avid). Of FFmpeg's 85 tests that involve JPEG data, 41 decode their frames in Rust, 8 in C, and the rest only copy packets or use the decoders that call `mjpegdec.c` directly, which this port does not touch. It was done in three steps: baseline first (14 files), then progressive (15), then the stretched layouts (21).
+- Baseline is 0.62 to 0.99 of FFmpeg's time on clips, with an AVX2 inverse DCT. Progressive is at parity (0.98 to 1.00), not ahead. The stretched layouts are 0.67 to 1.00 on 1280x720 streams the harness writes, and 0.85 to 1.05 on the three real pictures, which are 64 pixels wide and take 20 to 60 microseconds (the 1.05 one is 1.01 when timed with ten times the passes). Packets handed to C cost nothing measurable (0.99 and 1.01).
 - Limits: EXIF parsing stays in FFmpeg's `exif.c`; the suite has one real progressive file, 64x43 pixels, so the large progressive benchmark streams come from an encoder written into the harness.
 
 ### A demuxer: AU
@@ -175,9 +175,9 @@ For each of these the fuzzer is kept away from exactly that input and nothing mo
 | `prores` | 6 | 2 | 2 | 6 |
 | `flac` | 6 | 4 | 2 | 6 |
 | `tta` | 7 | 4 | 2 | 7 |
-| `mjpeg` | 14 | 7 | 4 | 14 |
+| `mjpeg` | 22 | 12 | 8 | 22 |
 
-The differential fuzzer caught 105 of 107. FFmpeg's tests caught 37: they miss what their samples do not contain. The two the fuzzer missed, and a sixth Cinepak variant not counted above, are explained in the notes as code that behaves identically (for MagicYUV and Cinepak) or that only the build without assembly can reach (VBLE); the VBLE and MagicYUV explanations have not been confirmed independently.
+The differential fuzzer caught 113 of 115. FFmpeg's tests caught 41: they miss what their samples do not contain. The two the fuzzer missed, and a sixth Cinepak variant not counted above, are explained in the notes as code that behaves identically (for MagicYUV and Cinepak) or that only the build without assembly can reach (VBLE); the VBLE and MagicYUV explanations have not been confirmed independently.
 
 Ten seconds is the gate, not the proof: the TTA bug above needed millions of packets, and after its generator was aimed at the end of the packet the same bug is found in about 2,500 cases.
 

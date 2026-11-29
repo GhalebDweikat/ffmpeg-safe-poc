@@ -1,18 +1,26 @@
 mutant                               unit tests  FATE real sample  FATE encoder tests  differential fuzz (10 s)
-data end noticed one macroblock early missed      missed            missed              caught: MISMATCH case=1 
+data end noticed one macroblock early missed      missed            missed              caught: MISMATCH case=10 
 DC predictor reset to a wrong value  caught      caught            caught              caught: MISMATCH case=1 
-zero run past the block end refused  missed      missed            missed              caught: MISMATCH case=35 
-DC-only shortcut ignores the IDCT form caught      missed            missed              caught: MISMATCH case=5684 
-0xFF 0x01 taken for a stuffed byte   caught      missed            missed              caught: MISMATCH case=3602 
-AVX2 IDCT: one constant wrong        missed      caught            caught              caught: MISMATCH case=1 
+zero run past the block end refused  missed      missed            missed              caught: MISMATCH case=7 
+DC-only shortcut ignores the IDCT form caught      missed            missed              caught: MISMATCH case=1301 
+0xFF 0x01 taken for a stuffed byte   caught      missed            missed              caught: MISMATCH case=1009 
+AVX2 IDCT: one constant wrong        missed      caught            caught              caught: MISMATCH case=4 
 new Huffman tables not passed on to C caught      missed            missed              caught: MISMATCH case=1 
-first-picture flag left set for C    caught      missed            missed              caught: MISMATCH case=61 
-picture begun earlier not left to C  caught      missed            missed              caught: MISMATCH case=713 
-progressive: correction bit with the wrong sign missed      caught            missed              caught: MISMATCH case=1 
-progressive: end-of-band run one too long missed      caught            missed              caught: MISMATCH case=1 
-progressive: refinement looks past the block's recorded end missed      missed            missed              caught: MISMATCH case=16 
-progressive: first coefficient clipped missed      missed            missed              caught: MISMATCH case=7 
+first-picture flag left set for C    caught      missed            missed              caught: MISMATCH case=7 
+picture begun earlier not left to C  caught      missed            missed              caught: MISMATCH case=27 
+progressive: correction bit with the wrong sign missed      caught            missed              caught: MISMATCH case=6 
+progressive: end-of-band run one too long missed      caught            missed              caught: MISMATCH case=7 
+progressive: refinement looks past the block's recorded end missed      missed            missed              caught: MISMATCH case=7 
+progressive: first coefficient clipped missed      missed            missed              caught: MISMATCH case=24 
 progressive picture left open not given to C caught      missed            missed              caught: 
+stretch: one row too few widened before heightening caught      caught            missed              caught: MISMATCH case=90 
+stretch: half-width row ends on the wrong sample caught      missed            missed              caught: MISMATCH case=7 
+stretch: thirds rounded down         missed      caught            missed              caught: MISMATCH case=24 
+stretch: quarter-width samples rounded to nearest caught      caught            missed              caught: MISMATCH case=275 
+stretch: last row averaged where C copies it caught      missed            missed              caught: MISMATCH case=4 
+stretch: two-thirds rows taken as halves caught      missed            missed              caught: MISMATCH case=112 
+stretch skipped when the picture has no end marker missed      missed            missed              caught: MISMATCH case=24 
+stretch: vertical flags of the frame header dropped missed      caught            missed              caught: MISMATCH case=4 
 -- good library restored; FATE again:
 PASS fate-jpg-12bpp
 PASS fate-jpg-jfif

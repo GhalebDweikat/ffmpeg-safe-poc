@@ -1,0 +1,30 @@
+# A broken variant of the shim (mutants.sh only changes the Rust core).
+# In the build tree's copy of shim/mjpeg_rs.c the two lines of apply_sof()
+# that hand the frame header's stretch flags to the C context were removed:
+#     memcpy(s->upscale_h, sof->upscale_h, sizeof(s->upscale_h));
+#     memcpy(s->upscale_v, sof->upscale_v, sizeof(s->upscale_v));
+# so a picture whose frame header Rust took in and whose scans the C decoder
+# decodes (headers and scans in separate packets) is not stretched by C.
+# FFmpeg and the harness were rebuilt; six fuzz processes, 60 s each:
+#     for s in 11 12 13 14 15 16; do difffuzz mjpeg 5$s 60 & done; wait
+
+MISMATCH seed=512 case=27 packet=3 what="plane 1" size=12x7 bits=0 c=(0,0) rs=(0,0) len=34 (saved mismatch.bin)
+MISMATCH seed=515 case=60 packet=1 what="plane 2" size=64x7 bits=0 c=(0,0) rs=(0,0) len=719 (saved mismatch.bin)
+MISMATCH seed=514 case=54 packet=3 what="plane 1" size=96x10 bits=0 c=(0,0) rs=(0,0) len=175 (saved mismatch.bin)
+MISMATCH seed=511 case=130 packet=2 what="plane 1" size=160x120 bits=0 c=(0,0) rs=(0,0) len=6515 (saved mismatch.bin)
+MISMATCH seed=516 case=127 packet=5 what="plane 1" size=7x9 bits=0 c=(0,0) rs=(0,0) len=232 (saved mismatch.bin)
+MISMATCH seed=513 case=277 packet=1 what="plane 1" size=100x75 bits=0 c=(0,0) rs=(0,0) len=2873 (saved mismatch.bin)
+
+# The shim copy was restored (cmp against shim/mjpeg_rs.c), everything
+# rebuilt, and the same six seeds run again for 20 s:
+
+RESULT codec=mjpeg seed=512 mode=generated cases=61696 packets=276683 decoded=127208 rejected=149475 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=511 mode=generated cases=61888 packets=278195 decoded=127468 rejected=150727 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=515 mode=generated cases=56576 packets=255030 decoded=117175 rejected=137855 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=513 mode=generated cases=61120 packets=274771 decoded=126598 rejected=148173 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=514 mode=generated cases=62272 packets=279811 decoded=128504 rejected=151307 refused_configs=0 mismatches=0 panics=0
+RESULT codec=mjpeg seed=516 mode=generated cases=61120 packets=275699 decoded=126635 rejected=149064 refused_configs=0 mismatches=0 panics=0
+
+# (That rerun was with the straight port of the stretch loops, before the
+# two faster widening loops; the long runs in mjpeg-fuzz*.txt are on the
+# final code.)

@@ -1,6 +1,7 @@
 # MJPEG (Motion JPEG), which also decodes .jpg files. The port takes
-# Huffman-coded sequential 8-bit pictures and hands everything else to
-# FFmpeg's C decoder (see notes/mjpeg.md), so the tests below include
+# Huffman-coded sequential and progressive 8-bit pictures of one or three
+# components and hands everything else to FFmpeg's C decoder (see
+# notes/mjpeg.md), so the tests below include
 # every FATE test that decodes JPEG data in any form: those that go through
 # mjpeg_rs, and those of the decoders that use mjpegdec.c in their own way
 # (JPEG-LS, AMV, THP, SP5X, SMV, MxPEG, MJPEG-B, Media 100, TIFF).
@@ -57,6 +58,10 @@ make_clips() {
     # above (bench "paths" prog-photo-*).
     rm -f "$CLIPS/$CODEC/delegated-progressive.jpg"
     real jpg/george-insect-rgb-progressive.jpg real-rgb-progressive.jpg
+    # Pictures FFmpeg stretches after decoding (64x64 and 64x43, progressive).
+    real jpg/jpg-8930-1.jpg                 real-stretch-h2.jpg
+    real jpg/jpg-8930-4.jpg                 real-stretch-rgb-h4.jpg
+    real jpg/george-insect-rgb-xyb.jpg      real-stretch-rgb-hv.jpg
     # Delegated to the C decoder: these rows only have to be no slower.
     real jpg/12bpp.jpg                         delegated-12bpp.jpg
     real mjpeg/mjpeg_field_order.avi           delegated-two-fields.avi
@@ -78,7 +83,7 @@ make_clips() {
 }
 
 # Deliberately broken variants: "name|sed expression for mjpeg-core/src/*.rs".
-# Variants seven to nine and the last are in the logic that keeps the C decoder's state in step
+# Variants seven to nine and the fourteenth are in the logic that keeps the C decoder's state in step
 # and decides what is delegated: they only show in sequences where the C
 # decoder takes over after Rust-decoded packets, or the other way round.
 MUTANTS=(
@@ -96,4 +101,12 @@ MUTANTS=(
     "progressive: refinement looks past the block's recorded end|s/let last = se.min(i32::from(\*last_nnz));/let last = se;/"
     "progressive: first coefficient clipped|s/^    block\[0\] = val as i16;$/    block[0] = (val as i32).clamp(-32768, 32767) as i16;/"
     "progressive picture left open not given to C|s/if scratch.got_picture != 0 \&\& scratch.progressive != 0 {/if scratch.got_picture != 0 \&\& scratch.progressive > 1 {/"
+    "stretch: one row too few widened before heightening|s/let rows = if halved { (p.h + 1) >> 1 } else { p.h };/let rows = if halved { p.h >> 1 } else { p.h };/"
+    "stretch: half-width row ends on the wrong sample|s/line\[w - 1\] = src\[(w - 1) \/ 2\];/line[w - 1] = src[(w - 2) \/ 2];/"
+    "stretch: thirds rounded down|s/line\[index\] = ((sum + 1) \/ 3) as u8;/line[index] = (sum \/ 3) as u8;/"
+    "stretch: quarter-width samples rounded to nearest|s/quad\[1\] = ((3 \* a + b) >> 2) as u8;/quad[1] = ((3 * a + b + 2) >> 2) as u8;/"
+    "stretch: last row averaged where C copies it|s/if u != 2 \&\& (s1 == s2 || i == h - 1) {/if u != 2 \&\& s1 == s2 {/"
+    "stretch: two-thirds rows taken as halves|s/let s1 = i \* u \/ (u + 1);/let s1 = i \/ 2;/"
+    "stretch skipped when the picture has no end marker|s/^                stretch::stretch(planes, \&self.upscale.0, \&self.upscale.1);$//"
+    "stretch: vertical flags of the frame header dropped|s/sof.upscale_v = up_v;/sof.upscale_v = [0; 4];/"
 )

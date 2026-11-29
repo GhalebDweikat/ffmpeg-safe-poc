@@ -1,6 +1,8 @@
 //! Safe Rust port of part of FFmpeg's MJPEG decoder (`libavcodec/mjpegdec.c`,
-//! `mjpegdec_common.c`): Huffman-coded sequential DCT pictures of 8 bits
-//! (SOF0 and SOF1) in the common layouts. Everything else in that file is
+//! `mjpegdec_common.c`): Huffman-coded sequential and progressive DCT
+//! pictures of 8 bits (SOF0, SOF1, SOF2) with one or three components,
+//! including the layouts whose planes the C decoder stretches after
+//! decoding. Everything else in that file is
 //! left to the C decoder: [`Decoder::begin`] looks at a whole packet first
 //! and says "delegate" unless every marker in it, in the decoder state it
 //! arrives in, is something this port reproduces exactly.
@@ -18,6 +20,7 @@ pub mod huff;
 pub mod idct;
 mod prog;
 mod scan;
+mod stretch;
 #[cfg(test)]
 mod tests;
 
@@ -175,7 +178,16 @@ pub struct Sof {
     pub quant_index: [i32; 4],
     /// SOF2.
     pub progressive: i32,
+    /// `upscale_h`, `upscale_v` of the C decoder: per plane, how the
+    /// finished picture is stretched (0 not at all; horizontally 1, 2 or 4
+    /// for a component coded at a half, a third or a quarter of the plane's
+    /// width; vertically 1 or 2 for half or two thirds of its height).
+    pub upscale_h: [u8; 4],
+    pub upscale_v: [u8; 4],
 }
+
+pub const SOF_SIZE: usize = 112;
+const _: () = assert!(core::mem::size_of::<Sof>() == SOF_SIZE);
 
 pub const MAX_EXIF: usize = 8;
 
@@ -245,6 +257,9 @@ pub struct Decoder {
     unesc: Vec<u8>,
     info: Info,
     pending: Option<Pending>,
+    /// How the picture being decoded is stretched when it is finished
+    /// (`upscale_h`, `upscale_v` of its frame header).
+    upscale: ([u8; 4], [u8; 4]),
 }
 
 /// `GetByteContext` with the unchecked readers: bytes after the end of the
@@ -564,9 +579,12 @@ fn app(st: &mut State, par: &Params, info: &mut Info, g: &mut Bytes<'_>, code: u
 }
 
 /// The pixel format `ff_mjpeg_decode_sof` chooses for 8-bit, non-lossless
-/// pictures, limited to the formats this port decodes. `None` for all
-/// others, including every layout the C decoder stretches after decoding.
-fn pix_fmt(h: &[i32; 4], v: &[i32; 4], ids: &[i32; 4], adobe_transform: i32) -> Option<(i32, bool)> {
+/// pictures of one or three components, whether it sets the colour range,
+/// and how it stretches each plane after decoding (`upscale_h`,
+/// `upscale_v`). `None` for every layout it refuses and for those of two
+/// or four components.
+#[allow(clippy::type_complexity)]
+fn pix_fmt(h: &[i32; 4], v: &[i32; 4], ids: &[i32; 4], adobe_transform: i32) -> Option<(i32, bool, [u8; 4], [u8; 4])> {
     let n = |x: i32| (x as u32) & 0xf;
     let mut id = n(h[0]) << 28 | n(v[0]) << 24 | n(h[1]) << 20 | n(v[1]) << 16 | n(h[2]) << 12 | n(v[2]) << 8
         | n(h[3]) << 4
@@ -577,7 +595,10 @@ fn pix_fmt(h: &[i32; 4], v: &[i32; 4], ids: &[i32; 4], adobe_transform: i32) -> 
     if id & 0x0D0D_0D0D == 0 {
         id -= (id & 0x0F0F_0F0F) >> 1;
     }
-    let mut upscale = false;
+    // A factor of 1 next to a factor of 2 in the component it is compared
+    // with: that plane is stretched by two in that direction. Nibble `i`
+    // of the id belongs to component `3 - i / 2`, which is `j / 2`.
+    let (mut up_h, mut up_v) = ([0u8; 4], [0u8; 4]);
     for i in 0..8u32 {
         let j = 6 + (i & 1) - (i & 6);
         let is = (id >> (4 * i)) & 0xF;
@@ -589,31 +610,65 @@ fn pix_fmt(h: &[i32; 4], v: &[i32; 4], ids: &[i32; 4], adobe_transform: i32) -> 
             js = (id >> (16 + 4 * (i & 1))) & 0xF;
         }
         if is == 1 && js == 2 {
-            upscale = true;
+            if i & 1 != 0 {
+                up_h[(j / 2) as usize & 3] = 1;
+            } else {
+                up_v[(j / 2) as usize & 3] = 1;
+            }
         }
     }
     let is_rgb = ids[0] == i32::from(b'R') && ids[1] == i32::from(b'G') && ids[2] == i32::from(b'B');
-    let fmt = match id {
-        0x1111_1100 => {
-            if adobe_transform == 0 || is_rgb {
-                (PIX_GBRP, false)
-            } else {
-                (PIX_YUV444, true)
-            }
+    let rgb_or_yuv444 = if adobe_transform == 0 || is_rgb { (PIX_GBRP, false) } else { (PIX_YUV444, true) };
+    let (fmt, set_range) = match id {
+        0x1111_1100 => rgb_or_yuv444,
+        0x1141_2100 if is_rgb => {
+            (up_h[0], up_h[1], up_h[2]) = (4, 0, 1);
+            (PIX_GBRP, false)
         }
+        0x1212_1100 | 0x2212_2100 | 0x2121_1100 | 0x2111_2100 | 0x2221_1200 | 0x2222_1100 | 0x2211_2200
+        | 0x1122_2200 => rgb_or_yuv444,
         0x1100_0000 | 0x1300_0000 | 0x1400_0000 | 0x3100_0000 | 0x3300_0000 | 0x3400_0000 | 0x4100_0000
         | 0x4300_0000 | 0x4400_0000 => (PIX_GRAY8, false),
-        0x1211_1100 | 0x1412_1200 | 0x2221_1100 | 0x2211_2100 if !is_rgb => (PIX_YUV440, true),
-        0x2111_1100 if !is_rgb => (PIX_YUV422, true),
+        0x1211_1100 | 0x1412_1200 | 0x1411_1100 | 0x2221_1100 | 0x2211_2100 => {
+            if is_rgb || id == 0x1411_1100 {
+                (up_v[1], up_v[2]) = (1, 1);
+            }
+            if is_rgb {
+                (PIX_GBRP, false)
+            } else {
+                (PIX_YUV440, true)
+            }
+        }
+        0x2111_1100 => {
+            if is_rgb {
+                (up_h[1], up_h[2]) = (1, 1);
+                (PIX_GBRP, false)
+            } else {
+                (PIX_YUV422, true)
+            }
+        }
+        0x1131_1100 if is_rgb => {
+            (up_h[0], up_h[2]) = (2, 2);
+            (PIX_GBRP, false)
+        }
+        0x3111_1100 => {
+            (up_h[1], up_h[2]) = (2, 2);
+            (PIX_YUV444, true)
+        }
         0x2212_1100 | 0x2211_1200 | 0x4121_1100 => (PIX_YUV422, true),
-        0x2211_1100 => (PIX_YUV420, true),
+        0x2211_1100 | 0x2311_1100 | 0x4211_1100 | 0x2411_1100 => {
+            match id {
+                0x4211_1100 => (up_h[1], up_h[2]) = (1, 1),
+                0x2411_1100 => (up_v[1], up_v[2]) = (1, 1),
+                0x2311_1100 => (up_v[1], up_v[2]) = (2, 2),
+                _ => {}
+            }
+            (PIX_YUV420, true)
+        }
         0x4111_1100 => (PIX_YUV411, true),
         _ => return None,
     };
-    if upscale {
-        return None;
-    }
-    Some(fmt)
+    Some((fmt, set_range, up_h, up_v))
 }
 
 /// log2 of the chroma subsampling of a `PIX_*` format.
@@ -696,9 +751,11 @@ fn parse_sof(st: &State, pkt_len: usize, g: &mut Bytes<'_>, profile: i32) -> Opt
     // format: the new ones, and beyond them those of earlier headers.
     let mut ids = st.component_id;
     ids[..nb as usize].copy_from_slice(&sof.component_id[..nb as usize]);
-    let (fmt, set_range) = pix_fmt(&sof.h_count, &sof.v_count, &ids, st.adobe_transform)?;
+    let (fmt, set_range, up_h, up_v) = pix_fmt(&sof.h_count, &sof.v_count, &ids, st.adobe_transform)?;
     sof.pix_fmt = fmt;
     sof.set_range = i32::from(set_range);
+    sof.upscale_h = up_h;
+    sof.upscale_v = up_v;
     Some(sof)
 }
 
@@ -837,8 +894,9 @@ impl Decoder {
         Self::default()
     }
 
-    /// What happens at the end of a picture before it is output: a
-    /// progressive picture that had at least one scan is transformed.
+    /// What happens at the end of a picture, output or not: a progressive
+    /// picture that had at least one scan is transformed. (A picture that
+    /// is output is then stretched, see `stretch.rs`.)
     #[inline(always)]
     fn end_picture(
         &mut self,
@@ -946,6 +1004,9 @@ impl Decoder {
                     }
                     st.cur_scan = 0;
                     if st.got_picture != 0 {
+                        if mode == Mode::Decode {
+                            stretch::stretch(planes, &self.upscale.0, &self.upscale.1);
+                        }
                         st.got_picture = 0;
                         return Stop::Done { err: 0, got_frame: true };
                     }
@@ -1022,6 +1083,7 @@ impl Decoder {
             // "EOI missing, emulating"
             if mode == Mode::Decode {
                 self.end_picture(st, par, planes, put);
+                stretch::stretch(planes, &self.upscale.0, &self.upscale.1);
             }
             st.cur_scan = 0;
             st.got_picture = 0;
@@ -1116,6 +1178,7 @@ impl Decoder {
         if p.sof.progressive != 0 {
             self.store.alloc(&p.sof);
         }
+        self.upscale = (p.sof.upscale_h, p.sof.upscale_v);
         match self.walk(st, par, pkt, p.resume, Mode::Decode, planes, &put) {
             Stop::Done { got_frame: true, .. } => Finish::Frame,
             Stop::Done { err, .. } => Finish::Error(err),

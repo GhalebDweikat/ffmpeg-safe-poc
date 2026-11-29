@@ -1,11 +1,26 @@
--rwxr-xr-x 1 root root 30677040 Nov 26 09:18 /build/harness/difffuzz-asan
+# Two runs on the final milestone 3 code, both while other fuzz processes were using the machine.
+# bash /proj/scripts/asan.sh mjpeg 180 4
+-rwxr-xr-x 1 root root 30702280 Nov 29 05:16 /build/harness/difffuzz-asan
+codec: mjpeg; processes: 6, 180s each
+no mismatches, no panics, no sanitizer reports
+clean runs: 6
+cases            425216
+packets          1914480
+decoded          917703
+rejected         996777
+refused_configs  0
+mismatches       0
+panics           0
+
+# bash /proj/scripts/asan.sh mjpeg 120 6
+-rwxr-xr-x 1 root root 30702280 Nov 29 05:20 /build/harness/difffuzz-asan
 codec: mjpeg; processes: 8, 120s each
 no mismatches, no panics, no sanitizer reports
 clean runs: 8
-cases            748544
-packets          3368256
-decoded          1683213
-rejected         1685043
+cases            468608
+packets          2109623
+decoded          995296
+rejected         1114327
 refused_configs  0
 mismatches       0
 panics           0

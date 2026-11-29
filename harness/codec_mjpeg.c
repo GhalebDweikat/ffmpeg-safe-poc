@@ -503,15 +503,30 @@ static void write_com(Buf *b)
 static const struct Layout {
     int n;
     uint8_t hv[4];
+    uint8_t rgb;                /* mostly written with the component ids R, G, B */
 } layouts[] = {
     { 1, { 0x11 } }, { 3, { 0x11, 0x11, 0x11 } }, { 3, { 0x21, 0x11, 0x11 } },
     { 3, { 0x22, 0x11, 0x11 } }, { 3, { 0x41, 0x11, 0x11 } }, { 3, { 0x12, 0x11, 0x11 } },
     { 1, { 0x22 } }, { 1, { 0x13 } }, { 3, { 0x22, 0x22, 0x22 } }, { 1, { 0x44 } },
-    /* stretched after decoding, or four components, or unknown */
+    /* 10: stretched after decoding, or four components, or unknown */
     { 3, { 0x42, 0x11, 0x11 } }, { 3, { 0x14, 0x11, 0x11 } }, { 3, { 0x22, 0x21, 0x21 } },
     { 3, { 0x22, 0x12, 0x12 } }, { 4, { 0x11, 0x11, 0x11, 0x11 } }, { 4, { 0x22, 0x11, 0x11, 0x22 } },
     { 3, { 0x31, 0x11, 0x11 } }, { 2, { 0x11, 0x11 } }, { 3, { 0x11, 0x22, 0x22 } },
     { 3, { 0x23, 0x11, 0x11 } }, { 3, { 0x12, 0x12, 0x11 } },
+    /* 21: the other layouts the C decoder stretches, so that every case
+     * of its switch is written; some only exist with the ids R, G, B. The
+     * first six are those of FFmpeg's samples jpg-8930-1 to -5 and of the
+     * XYB picture. */
+    { 3, { 0x21, 0x11, 0x21 } }, { 3, { 0x11, 0x31, 0x11 }, 1 }, { 3, { 0x31, 0x11, 0x11 } },
+    { 3, { 0x11, 0x41, 0x21 }, 1 }, { 3, { 0x41, 0x21, 0x11 } }, { 3, { 0x22, 0x22, 0x11 }, 1 },
+    { 3, { 0x22, 0x12, 0x21 } }, { 3, { 0x21, 0x21, 0x11 } }, { 3, { 0x22, 0x21, 0x12 } },
+    { 3, { 0x22, 0x11, 0x22 } }, { 3, { 0x22, 0x21, 0x11 } }, { 3, { 0x22, 0x11, 0x21 } },
+    { 3, { 0x14, 0x12, 0x12 } }, { 3, { 0x24, 0x11, 0x11 } }, { 3, { 0x22, 0x12, 0x11 } },
+    { 3, { 0x22, 0x11, 0x12 } }, { 3, { 0x21, 0x11, 0x11 }, 1 }, { 3, { 0x12, 0x11, 0x11 }, 1 },
+};
+/* Those of the table that are stretched (with some component ids at least). */
+static const uint8_t stretched[] = {
+    10, 11, 12, 13, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
 };
 
 /* One scan: its header and data. comps lists component numbers. */
@@ -1017,10 +1032,17 @@ typedef struct Pic {
     int sof;                    /* marker */
     int bits;
     int plain;                  /* nothing unusual: benchmark */
+    int rgb;                    /* plain pictures: component ids R, G, B */
     Style st;
     const Model *photo;         /* coefficients to code, instead of random ones */
     const uint8_t (*qt)[64];    /* and their two quantisation tables */
 } Pic;
+
+/* Where the scans of the picture written last begin in its packet, and the
+ * scans of a picture whose headers went out alone in the packet before
+ * (see gen). */
+static int scans_at;
+static Buf tail;
 
 static void write_picture(Buf *b, const Pic *p)
 {
@@ -1052,11 +1074,15 @@ static void write_picture(Buf *b, const Pic *p)
         case 2: for (int i = 0; i < 4; i++) ids[i] = rnd(256); break;
         case 3: ids[1] = ids[0]; break;
         }
+        if (lay->rgb && rnd(4))
+            memcpy(ids, "RGB", 3);
         if (lay->n == 4 && rnd(3) == 0)
             memcpy(ids, "CMYK", 4);
         if (rnd(6) == 0)
             for (int i = 0; i < 4; i++)
                 qidx[i] = rnd(4);
+    } else if (p->rgb) {
+        memcpy(ids, "RGB", 3);
     }
 
     if (soi) {
@@ -1066,6 +1092,13 @@ static void write_picture(Buf *b, const Pic *p)
     if (!plain) {
         for (int k = rnd(3) ? 0 : 1 + rnd(2); k > 0; k--)
             write_app(b);
+        if (rnd(16) == 0) {                     /* Adobe, mostly "no colour transform" */
+            seg_start(b, 0xee, &at);
+            put_str(b, "Adobe");
+            put16(b, 100); put16(b, 0); put16(b, 0);
+            put(b, rnd(4) ? 0 : rnd(3));
+            seg_end(b, at);
+        }
         if (rnd(6) == 0)
             write_com(b);
     }
@@ -1136,6 +1169,7 @@ static void write_picture(Buf *b, const Pic *p)
 
     /* Scans: one with every component, or one per component, or (rarely)
      * something else. */
+    scans_at = b->n;
     scans = progressive ? 99 : plain || lay->n == 1 ? 11 : rnd(12);
     switch (scans) {
     case 99:
@@ -1221,6 +1255,7 @@ static void config(Cfg *cfg)
     (void)cfg;
     reset_seq();
     dump_calls = 0;
+    tail.n     = 0;
 }
 
 /* Avoided input class B: a second class of input, described in the
@@ -1337,6 +1372,14 @@ static void gen(Buf *b, const Cfg *cfg)
 
     avoid_a = (cfg->opt[3] == 4 || cfg->opt[3] == 5) && !getenv("FFSAFE_MJPEG_AVOID_A");
     b->n = 0;
+    if (tail.n) {                               /* the scans of the picture begun in the last packet */
+        memcpy(b->d, tail.d, tail.n);
+        b->n   = tail.n;
+        tail.n = 0;
+        avoid_b(b);
+        dump('P', b->d, b->n);
+        return;
+    }
     switch (rnd(40)) {
     case 0:                                     /* noise */
         for (int n = 1 + rnd(rnd(4) ? 64 : 2048); n > 0; n--)
@@ -1380,7 +1423,8 @@ static void gen(Buf *b, const Cfg *cfg)
     case 2: if (seq.last_w) { p.w = seq.last_w; p.h = seq.last_h; } break;
     case 3: p.h = cfg->h + 1;                           break;
     }
-    p.layout = rnd(8) ? rnd(6) : rnd(sizeof(layouts) / sizeof(layouts[0]));
+    p.layout = rnd(8) == 0 ? rnd(sizeof(layouts) / sizeof(layouts[0])) :
+               rnd(4) == 0 ? stretched[rnd(sizeof(stretched))] : rnd(6);
     p.sof    = sofs[rnd(sizeof(sofs))];
     p.bits   = rnd(20) ? 8 : rnd(3) ? 12 : rnd(18);
     p.st.dc_only   = rnd(8) == 0;
@@ -1390,7 +1434,14 @@ static void gen(Buf *b, const Cfg *cfg)
     p.st.per_block = 1 + rnd(8);
     write_picture(b, &p);
 
-    if (rnd(25) == 0) {                         /* a second picture in the packet */
+    if (rnd(24) == 0 && scans_at > 0 && scans_at < b->n) {
+        /* The headers now, the scans in the next packet: for a sequential
+         * picture the port takes in the frame header and gets the frame
+         * buffer, and the C decoder finishes the picture. */
+        tail.n = b->n - scans_at;
+        memcpy(tail.d, b->d + scans_at, tail.n);
+        b->n = scans_at;
+    } else if (rnd(25) == 0) {                  /* a second picture in the packet */
         p.layout = rnd(6);
         write_picture(b, &p);
     } else if (rnd(25) == 0) {
@@ -1543,6 +1594,21 @@ static AVPacket *synth(const char *kind, Cfg *cfg)
         p.layout = 1;
         p.sof    = 0xc2;
         clip     = "444-photo-1408x1152-q2.avi";
+    } else if (!strcmp(kind, "stretch-h2")) {           /* 4:2:0 planes, chroma at a quarter of the width */
+        p.layout = 10;
+    } else if (!strcmp(kind, "stretch-h3")) {           /* 4:4:4 planes, chroma at a third */
+        p.layout = 16;
+    } else if (!strcmp(kind, "stretch-h4-rgb")) {       /* R at a quarter, B at half the width of G */
+        p.layout = 24;
+        p.rgb    = 1;
+    } else if (!strcmp(kind, "stretch-v2")) {           /* 4:2:0 planes, chroma at a quarter of the height */
+        p.layout = 34;
+    } else if (!strcmp(kind, "stretch-v3")) {           /* 4:2:0 planes, chroma at a third of the height */
+        p.layout = 19;
+    } else if (!strcmp(kind, "prog-stretch-hv")) {      /* progressive; the third plane at half width and height */
+        p.layout = 26;
+        p.sof    = 0xc2;
+        p.rgb    = 1;
     } else {
         return NULL;
     }
@@ -1584,6 +1650,7 @@ const CodecOps ops_mjpeg = {
     .options        = options,
     .setup          = setup,
     .fixup          = fixup,
-    .synth_kinds    = "gray 411 440 420-dc-only 444-dense prog-gray prog-420 prog-photo-420 prog-photo-444",
+    .synth_kinds    = "gray 411 440 420-dc-only 444-dense prog-gray prog-420 prog-photo-420 prog-photo-444 "
+                      "stretch-h2 stretch-h3 stretch-h4-rgb stretch-v2 stretch-v3 prog-stretch-hv",
     .synth          = synth,
 };

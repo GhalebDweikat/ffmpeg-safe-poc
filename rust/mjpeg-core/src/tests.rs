@@ -589,24 +589,175 @@ fn progressive_left_open_and_skip() {
 
 #[test]
 fn pixel_formats() {
+    const Z: [u8; 4] = [0; 4];
+    const ONE: [i32; 4] = [1, 1, 1, 0];
     let ids = [1, 2, 3, 0];
     let f = |h: [i32; 4], v: [i32; 4]| super::pix_fmt(&h, &v, &ids, -1);
-    assert_eq!(f([1, 0, 0, 0], [1, 0, 0, 0]), Some((PIX_GRAY8, false)));
-    assert_eq!(f([2, 0, 0, 0], [2, 0, 0, 0]), Some((PIX_GRAY8, false)));
-    assert_eq!(f([1, 1, 1, 0], [1, 1, 1, 0]), Some((PIX_YUV444, true)));
-    assert_eq!(f([2, 2, 2, 0], [2, 2, 2, 0]), Some((PIX_YUV444, true)));
-    assert_eq!(f([2, 1, 1, 0], [1, 1, 1, 0]), Some((PIX_YUV422, true)));
-    assert_eq!(f([2, 1, 1, 0], [2, 1, 1, 0]), Some((PIX_YUV420, true)));
-    assert_eq!(f([4, 1, 1, 0], [1, 1, 1, 0]), Some((PIX_YUV411, true)));
-    assert_eq!(f([1, 1, 1, 0], [2, 1, 1, 0]), Some((PIX_YUV440, true)));
-    // Stretched after decoding by the C decoder: not ported.
-    assert_eq!(f([4, 1, 1, 0], [2, 1, 1, 0]), None);
-    assert_eq!(f([1, 1, 1, 0], [4, 1, 1, 0]), None);
+    assert_eq!(f([1, 0, 0, 0], [1, 0, 0, 0]), Some((PIX_GRAY8, false, Z, Z)));
+    assert_eq!(f([2, 0, 0, 0], [2, 0, 0, 0]), Some((PIX_GRAY8, false, Z, Z)));
+    assert_eq!(f(ONE, ONE), Some((PIX_YUV444, true, Z, Z)));
+    assert_eq!(f([2, 2, 2, 0], [2, 2, 2, 0]), Some((PIX_YUV444, true, Z, Z)));
+    assert_eq!(f([2, 1, 1, 0], ONE), Some((PIX_YUV422, true, Z, Z)));
+    assert_eq!(f([2, 1, 1, 0], [2, 1, 1, 0]), Some((PIX_YUV420, true, Z, Z)));
+    assert_eq!(f([4, 1, 1, 0], ONE), Some((PIX_YUV411, true, Z, Z)));
+    assert_eq!(f(ONE, [2, 1, 1, 0]), Some((PIX_YUV440, true, Z, Z)));
     assert_eq!(f([1, 1, 1, 1], [1, 1, 1, 1]), None);
-    assert_eq!(super::pix_fmt(&[1, 1, 1, 0], &[1, 1, 1, 0], &ids, 0), Some((PIX_GBRP, false)));
+    assert_eq!(f([1, 1, 0, 0], [1, 1, 0, 0]), None);
+    assert_eq!(super::pix_fmt(&ONE, &ONE, &ids, 0), Some((PIX_GBRP, false, Z, Z)));
     let rgb = [i32::from(b'R'), i32::from(b'G'), i32::from(b'B'), 0];
-    assert_eq!(super::pix_fmt(&[1, 1, 1, 0], &[1, 1, 1, 0], &rgb, -1), Some((PIX_GBRP, false)));
-    assert_eq!(super::pix_fmt(&[2, 1, 1, 0], &[1, 1, 1, 0], &rgb, -1), None);
+    let g = |h: [i32; 4], v: [i32; 4]| super::pix_fmt(&h, &v, &rgb, -1);
+    assert_eq!(g(ONE, ONE), Some((PIX_GBRP, false, Z, Z)));
+
+    // Stretched after decoding. Chroma coded narrower or lower than the
+    // planes of the format:
+    assert_eq!(f([4, 1, 1, 0], [2, 1, 1, 0]), Some((PIX_YUV420, true, [0, 1, 1, 0], Z)));
+    assert_eq!(f([2, 1, 1, 0], [4, 1, 1, 0]), Some((PIX_YUV420, true, Z, [0, 1, 1, 0])));
+    assert_eq!(f([2, 1, 1, 0], [3, 1, 1, 0]), Some((PIX_YUV420, true, Z, [0, 2, 2, 0])));
+    assert_eq!(f(ONE, [4, 1, 1, 0]), Some((PIX_YUV440, true, Z, [0, 1, 1, 0])));
+    assert_eq!(f([2, 2, 1, 0], [2, 1, 1, 0]), Some((PIX_YUV440, true, [0, 0, 1, 0], Z)));
+    assert_eq!(f([2, 1, 1, 0], [2, 2, 1, 0]), Some((PIX_YUV422, true, Z, [0, 0, 1, 0])));
+    assert_eq!(f(ONE, [2, 2, 1, 0]), Some((PIX_YUV444, true, Z, [0, 0, 1, 0])));
+    // The first component coded smaller than the others.
+    assert_eq!(f([1, 2, 2, 0], [1, 2, 2, 0]), Some((PIX_YUV444, true, [1, 0, 0, 0], [1, 0, 0, 0])));
+    // Component ids R, G, B: planes of full size whatever the factors.
+    assert_eq!(g([2, 1, 1, 0], ONE), Some((PIX_GBRP, false, [0, 1, 1, 0], Z)));
+    assert_eq!(g(ONE, [2, 1, 1, 0]), Some((PIX_GBRP, false, Z, [0, 1, 1, 0])));
+    assert_eq!(g([2, 2, 1, 0], [2, 1, 1, 0]), Some((PIX_GBRP, false, [0, 0, 1, 0], [0, 1, 1, 0])));
+    // The layouts of FFmpeg's samples jpg-8930-1 to -5 and of the XYB
+    // picture, in that order.
+    assert_eq!(f([2, 1, 2, 0], ONE), Some((PIX_YUV444, true, [0, 1, 0, 0], Z)));
+    assert_eq!(g([1, 3, 1, 0], ONE), Some((PIX_GBRP, false, [2, 0, 2, 0], Z)));
+    assert_eq!(f([3, 1, 1, 0], ONE), Some((PIX_YUV444, true, [0, 2, 2, 0], Z)));
+    assert_eq!(g([1, 4, 2, 0], ONE), Some((PIX_GBRP, false, [4, 0, 1, 0], Z)));
+    assert_eq!(f([4, 2, 1, 0], ONE), Some((PIX_YUV422, true, [0, 0, 1, 0], Z)));
+    assert_eq!(g([2, 2, 1, 0], [2, 2, 1, 0]), Some((PIX_GBRP, false, [0, 0, 1, 0], [0, 0, 1, 0])));
+    // Two of those exist only with the ids R, G, B.
+    assert_eq!(f([1, 3, 1, 0], ONE), None);
+    assert_eq!(f([1, 4, 2, 0], ONE), None);
+}
+
+/// The stretch loops on rows and columns small enough to work out by
+/// hand from the C code.
+#[test]
+fn stretch_by_hand() {
+    use crate::stretch::stretch;
+    // One plane of `w` x `h` with rows `stride` apart; bytes between the
+    // rows are 0x55 and must stay.
+    fn run(rows: &[&[u8]], stride: usize, up_h: u8, up_v: u8) -> Vec<Vec<u8>> {
+        let (w, h) = (rows[0].len(), rows.len());
+        let mut data = vec![0x55u8; stride * (h - 1) + w];
+        for (y, r) in rows.iter().enumerate() {
+            data[y * stride..y * stride + w].copy_from_slice(r);
+        }
+        {
+            let mut planes = [Plane { data: &mut data, stride, w, h }];
+            stretch(&mut planes, &[up_h, 0, 0, 0], &[up_v, 0, 0, 0]);
+        }
+        for y in 0..h - 1 {
+            assert!(data[y * stride + w..(y + 1) * stride].iter().all(|&b| b == 0x55));
+        }
+        (0..h).map(|y| data[y * stride..y * stride + w].to_vec()).collect()
+    }
+    let h1 = |row: &[u8], kind: u8| run(&[row], row.len() + 3, kind, 0).remove(0);
+    // Half width: 0 marks samples that were not decoded.
+    assert_eq!(h1(&[7], 1), [7]);
+    assert_eq!(h1(&[7, 9], 1), [7, 7]);
+    assert_eq!(h1(&[10, 20, 0, 0], 1), [10, 15, 20, 20]);
+    assert_eq!(h1(&[10, 20, 30, 0, 0], 1), [10, 15, 20, 25, 30]);
+    // A third.
+    assert_eq!(h1(&[5], 2), [5]);
+    assert_eq!(h1(&[5, 8], 2), [5, 5]);
+    assert_eq!(h1(&[9, 30, 0, 0, 0, 0], 2), [9, 16, 23, 30, 30, 30]);
+    // A quarter.
+    assert_eq!(h1(&[8, 40], 4), [8, 8]);
+    assert_eq!(h1(&[8, 40, 99], 4), [8, 8, 8]);
+    assert_eq!(h1(&[8, 40, 0, 0, 0, 0, 0, 0], 4), [8, 16, 24, 32, 40, 40, 40, 40]);
+    // Any other value does nothing.
+    assert_eq!(h1(&[1, 2, 3], 3), [1, 2, 3]);
+
+    let col = |v: &[u8], factor: u8| -> Vec<u8> {
+        let rows: Vec<&[u8]> = v.chunks(1).collect();
+        run(&rows, 4, 0, factor).into_iter().map(|r| r[0]).collect()
+    };
+    // Half height.
+    assert_eq!(col(&[3], 1), [3]);
+    assert_eq!(col(&[10, 20, 0, 0], 1), [10, 15, 20, 20]);
+    assert_eq!(col(&[10, 20, 30, 0, 0], 1), [10, 15, 20, 25, 30]);
+    // Two thirds: the last row is made from a row beyond the coded ones.
+    assert_eq!(col(&[10, 20, 30, 40, 50, 60], 2), [10, 15, 25, 30, 35, 45]);
+    assert_eq!(col(&[10, 20], 2), [10, 15]);
+
+    // Both: only the upper half of the rows is widened first.
+    let out = run(&[&[10, 20, 91, 92], &[30, 40, 93, 94], &[95, 96, 97, 98], &[99, 90, 89, 88]], 6, 1, 1);
+    assert_eq!(out, [[10, 15, 20, 20], [20, 25, 30, 30], [30, 35, 40, 40], [30, 35, 40, 40]]);
+    // Five rows: three are widened.
+    let out = run(&[&[10, 20], &[30, 40], &[50, 60], &[1, 2], &[3, 4]], 2, 1, 1);
+    assert_eq!(out, [[10, 10], [20, 20], [30, 30], [40, 40], [50, 50]]);
+}
+
+/// The fast forms of two of the widening loops against the loops as the C
+/// code writes them: every width up to 70, random samples.
+#[test]
+fn widen_fast_matches_plain() {
+    use crate::stretch::{widen2, widen2_plain, widen4, widen4_plain};
+    let mut rng = Rng(7);
+    let mut src = Vec::new();
+    for w in 1..=70usize {
+        for _ in 0..50 {
+            let row: Vec<u8> = (0..w).map(|_| rng.below(256) as u8).collect();
+            let (mut a, mut b) = (row.clone(), row.clone());
+            widen2_plain(&mut a);
+            widen2(&mut b, &mut src);
+            assert_eq!(a, b, "half width, w={w}");
+            let (mut a, mut b) = (row.clone(), row.clone());
+            widen4_plain(&mut a);
+            widen4(&mut b, &mut src);
+            assert_eq!(a, b, "quarter width, w={w}");
+        }
+    }
+}
+
+/// A three-component picture whose second component is coded at half the
+/// width of its plane (the layout of FFmpeg's sample jpg-8930-1): decoded
+/// and stretched here, with the frame header saying so.
+#[test]
+fn stretched_layout_is_decoded() {
+    let mut pkt = vec![0xff, SOI];
+    pkt.extend(dqt_segment(0, 16));
+    pkt.extend(segment(SOF0, &[8, 0, 8, 0, 16, 3, 1, 0x21, 0, 2, 0x11, 0, 3, 0x21, 0]));
+    pkt.extend(segment(SOS, &[3, 1, 0x00, 2, 0x00, 3, 0x00, 0, 63, 0]));
+    // Five blocks, each "no DC difference" and "end of block".
+    pkt.extend_from_slice(&[0x28, 0xa2, 0x8a, 0x2b]);
+    pkt.extend_from_slice(&[0xff, EOI]);
+
+    let mut dec = Decoder::new();
+    let mut st = fresh_state();
+    let mut sof = Sof::default();
+    assert_eq!(dec.begin(&pkt, &PAR, &mut st, &mut sof), Begin::NeedFrame);
+    assert_eq!((sof.width, sof.height, sof.pix_fmt), (16, 8, PIX_YUV444));
+    assert_eq!((sof.upscale_h, sof.upscale_v), ([0, 1, 0, 0], [0; 4]));
+    let stride = 19;
+    let mut data = [vec![0x55u8; stride * 7 + 16], vec![0x55u8; stride * 7 + 16], vec![0x55u8; stride * 7 + 16]];
+    let f = {
+        let [a, b, c] = &mut data;
+        let mut planes = [
+            Plane { data: a, stride, w: 16, h: 8 },
+            Plane { data: b, stride, w: 16, h: 8 },
+            Plane { data: c, stride, w: 16, h: 8 },
+        ];
+        dec.finish_portable(&pkt, &PAR, &mut st, &mut planes)
+    };
+    assert_eq!(f, Finish::Frame);
+    for (i, d) in data.iter().enumerate() {
+        for y in 0..8 {
+            // Every sample is 128: the second plane's right half was never
+            // decoded, it is the stretched left half.
+            assert!(d[y * stride..y * stride + 16].iter().all(|&b| b == 128), "plane {i} row {y}");
+            if y < 7 {
+                assert!(d[y * stride + 16..(y + 1) * stride].iter().all(|&b| b == 0x55));
+            }
+        }
+    }
 }
 
 /// A block whose last coefficient is coded with the longest code of the

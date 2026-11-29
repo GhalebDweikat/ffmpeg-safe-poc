@@ -118,6 +118,8 @@ typedef struct MjSof {
     int32_t h_count[4], v_count[4];
     int32_t quant_index[4];
     int32_t progressive;
+    /* How ff_mjpeg_decode_sof() would have the finished picture stretched. */
+    uint8_t upscale_h[4], upscale_v[4];
 } MjSof;
 
 typedef struct MjPlane {
@@ -164,6 +166,9 @@ static_assert(sizeof(((MjState *)0)->huff_len) == sizeof(((MJpegDecodeContext *)
 static_assert(sizeof(((MjState *)0)->huff_val) == sizeof(((MJpegDecodeContext *)0)->raw_huffman_values), "values");
 static_assert(sizeof(int32_t) == sizeof(int) && MAX_COMPONENTS == 4, "int");
 static_assert(sizeof(MjState) == 3056 && offsetof(MjState, huff_len) == 860, "state layout");
+static_assert(sizeof(MjSof) == 112 && offsetof(MjSof, upscale_h) == 104, "frame header layout");
+static_assert(sizeof(((MjSof *)0)->upscale_h) == sizeof(((MJpegDecodeContext *)0)->upscale_h) &&
+              sizeof(((MjSof *)0)->upscale_v) == sizeof(((MJpegDecodeContext *)0)->upscale_v), "upscale");
 
 #define COPY4(dst, src) memcpy(dst, src, 4 * sizeof(int32_t))
 
@@ -424,6 +429,11 @@ static int apply_sof(AVCodecContext *avctx, MjpegRsContext *c, const MjSof *sof,
     avctx->pix_fmt = formats[sof->pix_fmt][!!s->cs_itu601];
     if (sof->set_range)
         avctx->color_range = s->cs_itu601 ? AVCOL_RANGE_MPEG : AVCOL_RANGE_JPEG;
+    /* The C decoder sets these where it chooses the format. Rust stretches
+     * the pictures it finishes itself; the C code reads them if it is the
+     * one to finish this picture (scans in a later packet). */
+    memcpy(s->upscale_h, sof->upscale_h, sizeof(s->upscale_h));
+    memcpy(s->upscale_v, sof->upscale_v, sizeof(s->upscale_v));
 
     s->pix_desc = av_pix_fmt_desc_get(avctx->pix_fmt);
     if (!s->pix_desc)
@@ -602,7 +612,8 @@ static int mjpeg_rs_decode_frame(AVCodecContext *avctx, AVFrame *frame,
         return AVERROR_BUG;
 
     /* The end of the picture: "eoi_parser" and "the_end" of the C decoder,
-     * for the formats that get here (nothing to stretch or flip). */
+     * for the formats that get here (Rust has stretched the planes where
+     * the layout asks for it; nothing to flip). */
     if ((ret = av_frame_ref(frame, s->picture_ptr)) < 0)
         return ret;
     *got_frame = 1;
